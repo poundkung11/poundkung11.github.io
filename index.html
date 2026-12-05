@@ -3,177 +3,268 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Latthaphon Sattha — Computer / Network Engineer</title>
-  <meta name="description" content="พอร์ตโฟลิโอของ ลัทธพล สาดทา (Latthaphon Sattha) วิศวกรรมคอมพิวเตอร์ มหาวิทยาลัยศรีปทุม — Network, AIoT, Computer Vision, Web">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23030806'/%3E%3Ctext x='4' y='22' font-family='monospace' font-size='18' fill='%2300ff9c'%3E%3E_%3C/text%3E%3C/svg%3E">
-
-  <!-- media="not all" = โหลดไว้ก่อนแต่ยังไม่ใช้ หน้าจึงเป็นข้อความดิบ แล้ว intro.js ค่อยเปิดตอน "โดนแฮก" -->
-  <link rel="stylesheet" href="hacker.css" media="not all" id="skin">
-  <noscript><link rel="stylesheet" href="hacker.css"></noscript>
-  <!-- เอฟเฟกต์ฉากแฮก ใช้เฉพาะคลาส hx- จึงไม่แตะหน้าดิบ -->
-  <link rel="stylesheet" href="hackfx.css">
+  <title>Latthaphon Sattha — Network · IoT · Full-Stack Developer</title>
+  <meta name="description" content="พอร์ตโฟลิโอของ ลัทธพล สาดทา (Latthaphon Sattha) นักศึกษาวิศวกรรมคอมพิวเตอร์ มหาวิทยาลัยศรีปทุม — Network, IoT และ Full-Stack">
+  <meta name="theme-color" content="#f5f7fa">
+  <!-- พรีวิวตอนแชร์ลิงก์ ต้องเป็น URL เต็ม: ถ้าย้ายที่วางเว็บ ให้แก้ og:url และ og:image ตาม -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://poundkung11.github.io/">
+  <meta property="og:title" content="Latthaphon Sattha — Network · IoT · Full-Stack Developer">
+  <meta property="og:description" content="พอร์ตโฟลิโอของ ลัทธพล สาดทา นักศึกษาวิศวกรรมคอมพิวเตอร์ มหาวิทยาลัยศรีปทุม — Network, IoT และ Full-Stack">
+  <meta property="og:locale" content="th_TH">
+  <meta property="og:image" content="https://poundkung11.github.io/og.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ชื่อ Latthaphon Sattha คู่กับภาพจำลอง 3D ของอุปกรณ์เครือข่ายและ IoT">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d5fd0'/%3E%3Cpath d='M9 22L16 9l7 13z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='16' cy='9' r='3.4'/%3E%3Ccircle cx='9' cy='22' r='3.4'/%3E%3Ccircle cx='23' cy='22' r='3.4'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=IBM+Plex+Sans+Thai:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // เตรียมพื้นที่ให้ฉาก 3D ตั้งแต่ต้น และซ่อนผัง 2D ที่เป็นตัวสำรอง (เติม ?no3d ท้าย URL เพื่อดูแบบไม่มี 3D)
+    if (!/[?&]no3d/.test(location.search) && window.WebGLRenderingContext) {
+      document.documentElement.classList.add("want-3d");
+      // โหลดหน้าเสร็จแล้วฉาก 3D ยังไม่ขึ้น (เช่น สคริปต์พัง) ให้กลับไปใช้ผัง 2D
+      addEventListener("load", () => {
+        if (!document.documentElement.classList.contains("has-3d")) document.documentElement.classList.remove("want-3d");
+      });
+    }
+  </script>
+  <script src="net3d.js" defer onerror="document.documentElement.classList.remove('want-3d')"></script>
 </head>
 <body>
 
-  <nav id="nav">
-    <a href="#home" class="brand">root@latthaphon:~$</a>
-    <a href="#about">About</a>
-    <a href="#skills">Skills</a>
-    <a href="#projects">Projects</a>
-    <a href="#work">Work</a>
-    <a href="#education">Education</a>
-    <a href="#certs">Certificates</a>
-    <a href="#contact">Contact</a>
-  </nav>
+  <!-- ไอคอนของอุปกรณ์ในแผนผัง -->
+  <svg xmlns="http://www.w3.org/2000/svg" hidden>
+    <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1d5fd0"/><path d="M9 22L16 9l7 13z" fill="none" stroke="#fff" stroke-width="2"/><g fill="#fff"><circle cx="16" cy="9" r="3.4"/><circle cx="9" cy="22" r="3.4"/><circle cx="23" cy="22" r="3.4"/></g></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.5L16 4l2 6-13 4.5z"/><path d="M17 8.5l4-1.2.9 3.2-4.4 1.3"/><path d="M9 13.5V17a3 3 0 0 1-3 3H3M3 17v5"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M10 3v3.5M14 3v3.5M10 17.5V21M14 17.5V21M3 10h3.5M3 14h3.5M17.5 10H21M17.5 14H21"/></symbol>
+    <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="6.5" y="9" width="6" height="6" rx="1"/><path d="M16 9h2M16 12h2M16 15h2"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9 13.5a4.5 4.5 0 0 1 6 0M12 16.8h.01"/></symbol>
+    <symbol id="i-switch" viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="19" height="9" rx="2"/><path d="M6 12h.01M9 12h.01M12 12h.01M15 12h.01M18 12h.01"/></symbol>
+    <symbol id="i-router" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M10.5 16.5h.01M16 13V9.5"/><path d="M13.5 7.5a3.6 3.6 0 0 1 5 0M11 5a7 7 0 0 1 10 0"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10.5a4 4 0 0 0 .4-7.98A6 6 0 0 0 6.3 9.6 4.2 4.2 0 0 0 7 18z"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.8 12 5.8 21.500 12 21.500 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-hub" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="12" cy="20.5" r="2"/><path d="M6.5 6.5l3.4 3.4M17.5 6.5l-3.4 3.4M12 15v3.5"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01M12 7.5h4M12 16.5h4"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v12c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3V6"/><path d="M4.5 12c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3"/></symbol>
+    <symbol id="i-web" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 13l3-3 2.500 2.500L17 8"/></symbol>
+  </svg>
 
-  <main>
-    <section id="home" class="hero">
-      <div class="hero-text">
-        <p class="kicker reveal">&gt; whoami</p>
-        <h1 class="reveal glitch" data-decrypt data-text="Latthaphon Sattha">Latthaphon Sattha</h1>
-        <p class="name-th reveal">ลัทธพล สาดทา</p>
-        <p class="role reveal" data-decrypt>Computer Engineer / Network Engineer</p>
-        <p class="reveal">นักศึกษาวิศวกรรมคอมพิวเตอร์ มหาวิทยาลัยศรีปทุม — พร้อมฝึกงาน / ทำงาน (คาดว่าจบ 2027)</p>
-        <ul class="stats reveal">
-          <li><b data-count="3.40">3.40</b> CGPA</li>
-          <li><b data-count="9">9</b> Projects</li>
-          <li><b data-count="3">3</b> AWS Certs</li>
-        </ul>
-        <p class="actions reveal">
-          <a class="btn solid" href="#projects">ดูผลงาน</a>
-          <a class="btn" href="resume.png" target="_blank" rel="noopener">เปิด Resume</a>
+  <a class="skip" href="#main">ข้ามไปเนื้อหา</a>
+
+  <header class="topbar">
+    <div class="wrap bar">
+      <a class="brand" href="#home" aria-label="กลับไปบนสุด">
+        <svg width="30" height="30" aria-hidden="true"><use href="#i-logo"/></svg>
+        <span>Latthaphon</span>
+      </a>
+      <nav aria-label="เมนูหลัก" lang="en">
+        <a href="#map">Map</a>
+        <a href="#projects">Projects</a>
+        <a href="#experience">Experience</a>
+        <a class="minor" href="#skills">Skills</a>
+        <a class="minor" href="#education">Education</a>
+        <a class="minor" href="#certs">Certificates</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <section id="home" class="wrap hero">
+      <div class="intro">
+        <p class="status"><span class="led" aria-hidden="true"></span>พร้อมฝึกงานหรือทำงาน · คาดว่าจะจบปี 2027</p>
+        <h1 lang="en">Latthaphon Sattha</h1>
+        <p class="name-th">ลัทธพล สาดทา</p>
+        <p class="role" lang="en">Network <i>·</i> IoT <i>·</i> Full-Stack Developer</p>
+        <p class="bio">ผมเรียนวิศวกรรมคอมพิวเตอร์ที่มหาวิทยาลัยศรีปทุม สนใจงานเครือข่ายและ AIoT เคยทำระบบเช็กชื่อด้วยใบหน้าผ่านกล้อง IP และดูแลระบบไอทีที่ sbuyhome กับ Advice</p>
+        <p class="actions">
+          <a class="btn primary" href="#projects">ดูโปรเจกต์</a>
+          <a class="btn" href="resume.png" target="_blank" rel="noopener">Resume</a>
+          <a class="btn" href="https://github.com/poundkung11" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         </p>
       </div>
-      <!-- โฮโลแกรม 3D ของรูปโปรไฟล์ถูกวาดลงตรงนี้ -->
-      <div class="holo" id="holo-zone" aria-hidden="true">
-        <div class="hud" hidden>
-          <i class="c c1"></i><i class="c c2"></i><i class="c c3"></i><i class="c c4"></i>
-          <span class="l1">SUBJECT: LATTHAPHON.S</span>
-          <span class="l2">FACE MATCH <b>99.7%</b></span>
-          <span class="l3">STATUS: OPEN TO WORK</span>
-          <span class="l4">DRAG TO ROTATE ⟲</span>
-        </div>
+
+      <!-- ฉาก 3D: วาดโดย net3d.js -->
+      <div class="stage-wrap">
+        <div class="stage" id="stage" role="group" aria-label="ภาพจำลอง 3D ของระบบที่ผมทำ เลือกอุปกรณ์เพื่อดูงานที่เกี่ยวข้อง"></div>
+      </div>
+
+      <div class="portrait tilt">
+        <img src="profile.jpg" alt="ลัทธพล สาดทา" width="240" height="288">
+        <dl class="facts" lang="en">
+          <div><dt>CGPA</dt><dd>3.40</dd></div>
+          <div><dt>Projects</dt><dd>9</dd></div>
+          <div><dt>Certificates</dt><dd>3</dd></div>
+        </dl>
       </div>
     </section>
 
-    <section id="about">
-      <h2 class="reveal" data-decrypt>About Me</h2>
-      <div class="about-grid">
-        <div class="reveal">
-          <div class="flip" tabindex="0" role="button" aria-label="บัตรประจำตัว กดเพื่อพลิก">
-            <div class="flip-inner">
-              <figure class="face front">
-                <div class="photo"><img src="profile.jpg" alt="ลัทธพล สาดทา" width="150" height="180"></div>
-                <figcaption>ID: LATTHAPHON.CPE<br>ACCESS LEVEL: ENGINEER</figcaption>
-              </figure>
-              <div class="face back">
-                <p><span>NAME</span> Latthaphon Sattha</p>
-                <p><span>UNIV</span> Sripatum University</p>
-                <p><span>MAJOR</span> Computer Engineering</p>
-                <p><span>CGPA</span> 3.40</p>
-                <p><span>GRAD</span> 2027 (expected)</p>
-                <p><span>STATUS</span> OPEN TO WORK</p>
-              </div>
-            </div>
-          </div>
+    <!-- แผนผังระบบ: เส้นเชื่อมวาดโดย app.js ส่วนข้อความของแต่ละจุดแก้ที่ data-title / data-desc ได้เลย -->
+    <section id="map" class="wrap">
+      <h2 lang="en">Network Map</h2>
+      <p class="lead">ภาพรวมระบบที่ผมเคยทำ ตั้งแต่อุปกรณ์ ผ่านเครือข่าย ไปจนถึงเซิร์ฟเวอร์และหน้าเว็บ <span class="js-only">กดจุดไหนก็ได้เพื่อดูงานที่เกี่ยวข้อง</span></p>
+
+      <div class="board" id="board">
+        <svg class="wires" id="wires" aria-hidden="true"></svg>
+
+        <div class="layer">
+          <p class="layer-name n-edge" lang="en">Devices</p>
+          <button type="button" class="node" data-node="camera" aria-pressed="false" data-title="IP Camera / CCTV" data-desc="ดึงภาพผ่าน RTSP มาใช้ในระบบเช็กชื่อด้วยใบหน้า และติดตั้งดูแล CCTV ที่ sbuyhome" data-exp>
+            <svg aria-hidden="true"><use href="#i-camera"/></svg><span><b>IP Camera</b><small>RTSP · CCTV</small></span>
+          </button>
+          <button type="button" class="node" data-node="embedded" aria-pressed="false" data-title="Embedded &amp; Sensor" data-desc="ใช้ ESP32 เซนเซอร์ และแผ่นวงจร PCB ในระบบฟาร์มอัจฉริยะ และต่อวงจรลอจิกให้หุ่นยนต์วิ่งตามเส้น">
+            <svg aria-hidden="true"><use href="#i-chip"/></svg><span><b>Embedded</b><small>ESP32 · PCB</small></span>
+          </button>
+          <button type="button" class="node" data-node="rpi" aria-pressed="false" data-title="Raspberry Pi" data-desc="ระบบหลังบ้าน IoT บน Raspberry Pi ร่วมกับ MQTT, PHP และ MySQL">
+            <svg aria-hidden="true"><use href="#i-board"/></svg><span><b>Raspberry Pi</b><small>IoT backend</small></span>
+          </button>
+          <button type="button" class="node" data-node="smarthome" aria-pressed="false" data-title="Smart Home" data-desc="ติดตั้งและดูแลระบบ Smart Home และทดสอบผลิตภัณฑ์ Smart Switch ที่ sbuyhome" data-exp>
+            <svg aria-hidden="true"><use href="#i-home"/></svg><span><b>Smart Home</b><small>Smart Switch</small></span>
+          </button>
         </div>
-        <div class="reveal about-text">
-          <p>ระหว่างเรียนที่มหาวิทยาลัยศรีปทุม ผมได้ลงมือพัฒนาโปรเจกต์ทั้งด้าน <strong>AI / Computer Vision</strong> (ระบบเช็กชื่อด้วยใบหน้าผ่าน RTSP), <strong>AIoT &amp; Embedded</strong> (ESP32, Raspberry Pi, MQTT, ออกแบบแผ่นวงจร PCB) และระบบเว็บฐานข้อมูล (PHP, MySQL, MongoDB) รวมถึงปฏิบัติงานจริงด้าน <strong>การดูแลระบบคอมพิวเตอร์และเครือข่าย</strong> ที่ sbuyhome และ Advice</p>
-          <p>มุ่งมั่นที่จะนำความรู้ทั้งด้านฮาร์ดแวร์ เครือข่าย (VPN, Router/Switch, CCTV, Smart Home) และซอฟต์แวร์ มาแก้ปัญหาจริงและสร้างคุณค่าให้กับทีมอย่างมีประสิทธิภาพครับ</p>
+
+        <div class="layer">
+          <p class="layer-name n-net" lang="en">Network</p>
+          <button type="button" class="node" data-node="switch" aria-pressed="false" data-title="Switch / Wi-Fi AP" data-desc="ตั้งค่า Switches และ Wireless Access Points พร้อมกำหนดและบริหาร IP Address ของอุปกรณ์ ที่ sbuyhome" data-exp>
+            <svg aria-hidden="true"><use href="#i-switch"/></svg><span><b>Switch / AP</b><small>LAN · Wi-Fi</small></span>
+          </button>
+          <button type="button" class="node" data-node="router" aria-pressed="false" data-title="Router / VPN" data-desc="ตั้งค่า Routers และดูแลการเชื่อมต่อ VPN สำหรับ remote access ที่ sbuyhome" data-exp>
+            <svg aria-hidden="true"><use href="#i-router"/></svg><span><b>Router</b><small>VPN · IP</small></span>
+          </button>
+          <button type="button" class="node" data-node="aws" aria-pressed="false" data-title="AWS Training" data-desc="อบรมด้าน Generative AI และ Machine Learning กับ AWS และได้ใบรับรองจาก AWS Academy" data-certs>
+            <svg aria-hidden="true"><use href="#i-cloud"/></svg><span><b>AWS Training</b><small>Gen AI · ML</small></span>
+          </button>
         </div>
+
+        <div class="layer">
+          <p class="layer-name n-svc" lang="en">Backend</p>
+          <button type="button" class="node" data-node="ai" aria-pressed="false" data-title="AI / Computer Vision" data-desc="จดจำใบหน้าและวิเคราะห์พฤติกรรมในระบบเช็กชื่อเข้าเรียน">
+            <svg aria-hidden="true"><use href="#i-eye"/></svg><span><b>AI Vision</b><small>Python</small></span>
+          </button>
+          <button type="button" class="node" data-node="mqtt" aria-pressed="false" data-title="MQTT Broker" data-desc="รับส่งข้อมูลและสถานะอุปกรณ์แบบเรียลไทม์ ในระบบห้องอัจฉริยะและ IoT Web Service">
+            <svg aria-hidden="true"><use href="#i-hub"/></svg><span><b>MQTT Broker</b><small>Mosquitto</small></span>
+          </button>
+          <button type="button" class="node" data-node="server" aria-pressed="false" data-title="Backend / API" data-desc="งานหลังบ้านและ API ของเว็บและระบบ IoT โดยใช้ PHP, Apache และ Ubuntu Server">
+            <svg aria-hidden="true"><use href="#i-server"/></svg><span><b>Backend / API</b><small>PHP · Ubuntu</small></span>
+          </button>
+        </div>
+
+        <div class="layer">
+          <p class="layer-name n-app" lang="en">Apps &amp; Data</p>
+          <button type="button" class="node" data-node="web" aria-pressed="false" data-title="Web / Dashboard" data-desc="หน้าเว็บ แดชบอร์ด และการแจ้งเตือนในแอป ด้วย HTML, CSS, JavaScript และ TSX">
+            <svg aria-hidden="true"><use href="#i-web"/></svg><span><b>Web / App</b><small>Dashboard</small></span>
+          </button>
+          <button type="button" class="node" data-node="db" aria-pressed="false" data-title="Database" data-desc="MySQL และ MongoDB รวมถึงการออกแบบ Database Schema ในระบบ EGMS">
+            <svg aria-hidden="true"><use href="#i-db"/></svg><span><b>Database</b><small>MySQL · Mongo</small></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="inspector" aria-live="polite">
+        <div>
+          <h3 id="info-title">ลองกดสักจุดในแผนผัง</h3>
+          <p id="info-desc">จะเห็นว่าผมเอาสิ่งนั้นไปใช้ในงานไหนบ้าง</p>
+        </div>
+        <p class="info-links" id="info-links"></p>
       </div>
     </section>
 
-    <section id="skills">
-      <h2 class="reveal" data-decrypt>Technical Skills</h2>
-      <div class="skills-wrap">
-        <ul class="sphere reveal" id="sphere" aria-label="ทักษะทั้งหมด">
-          <li data-cat="code">Python (Intermediate)</li><li data-cat="code">C</li><li data-cat="code">C++</li><li data-cat="code">Java (Basic)</li>
-          <li data-cat="ai">Machine Learning</li><li data-cat="ai">Computer Vision</li><li data-cat="ai">NumPy</li><li data-cat="ai">Pandas</li><li data-cat="ai">Model Dev &amp; Eval</li>
-          <li data-cat="web">HTML</li><li data-cat="web">CSS</li><li data-cat="web">JavaScript</li><li data-cat="web">TSX</li><li data-cat="web">PHP</li><li data-cat="web">MySQL</li><li data-cat="web">MongoDB</li><li data-cat="web">Apache</li>
-          <li data-cat="iot">ESP32</li><li data-cat="iot">Raspberry Pi</li><li data-cat="iot">MQTT (Mosquitto)</li><li data-cat="iot">PCB Design</li><li data-cat="iot">Embedded Programming</li><li data-cat="iot">Multimeter</li>
-          <li data-cat="net">Ubuntu Server</li><li data-cat="net">Virtual Machines</li><li data-cat="net">Cloud Computing</li><li data-cat="net">VPN</li><li data-cat="net">Router / Switch</li><li data-cat="net">CCTV</li>
-          <li data-cat="lang">Thai (Native)</li><li data-cat="lang">English (Basic–Intermediate)</li>
-        </ul>
-        <ul class="legend reveal">
-          <li><button type="button" data-cat="code" aria-pressed="false">Programming <span>4</span></button></li>
-          <li><button type="button" data-cat="ai" aria-pressed="false">AI / Machine Learning <span>5</span></button></li>
-          <li><button type="button" data-cat="web" aria-pressed="false">Web &amp; Database <span>8</span></button></li>
-          <li><button type="button" data-cat="iot" aria-pressed="false">IoT &amp; Embedded <span>6</span></button></li>
-          <li><button type="button" data-cat="net" aria-pressed="false">Systems &amp; Network <span>6</span></button></li>
-          <li><button type="button" data-cat="lang" aria-pressed="false">Languages <span>2</span></button></li>
-        </ul>
+    <section id="projects" class="wrap">
+      <div class="sec-head">
+        <h2 lang="en">Projects</h2>
+        <p class="count" id="count" aria-live="polite">ทั้งหมด 9 งาน</p>
+        <button type="button" class="btn small" id="reset" hidden>ดูทั้งหมด</button>
       </div>
-    </section>
-
-    <section id="projects">
-      <h2 class="reveal" data-decrypt>Projects</h2>
       <div class="grid">
-        <article class="card reveal tilt">
-          <p class="tag">2026 · AI &amp; Vision</p>
+        <article class="card tilt" data-nodes="camera ai server web">
+          <div class="model" data-model="classroom" aria-hidden="true"></div>
+          <p class="meta">2026 · AI &amp; Vision</p>
           <h3>Smart Classroom Attendance System</h3>
           <p>ระบบเช็กชื่อเข้าเรียนด้วย AI ใช้การจดจำใบหน้าและวิเคราะห์พฤติกรรม เชื่อมต่อ RTSP Streaming, Backend APIs และ Dashboard ติดตามผลแบบเรียลไทม์</p>
-          <ul class="chips"><li>Python</li><li>Face Recognition</li><li>RTSP</li><li>Dashboard</li></ul>
+          <ol class="flow" aria-label="เส้นทางการทำงาน"><li>กล้อง RTSP</li><li>จดจำใบหน้า</li><li>Backend API</li><li>Dashboard</li></ol>
+          <ul class="chips"><li>Python</li><li>Face Recognition</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">2026 · Sripatum University</p>
+        <article class="card tilt" data-nodes="mqtt">
+          <div class="model" data-model="room" aria-hidden="true"></div>
+          <p class="meta">2026 · Sripatum University</p>
           <h3>AIoT Smart Room System</h3>
           <p>ออกแบบสถาปัตยกรรมห้องอัจฉริยะด้วย MQTT สำหรับติดตามสถานะแบบเรียลไทม์และจัดการพลังงานอัตโนมัติ พร้อมเอกสารออกแบบและตรวจสอบต้นแบบ</p>
-          <ul class="chips"><li>AIoT</li><li>MQTT</li><li>Energy Automation</li></ul>
+          <ol class="flow" aria-label="เส้นทางการทำงาน"><li>อุปกรณ์ในห้อง</li><li>MQTT</li><li>ติดตามสถานะ</li><li>จัดการพลังงาน</li></ol>
+          <ul class="chips"><li>AIoT</li><li>Energy Automation</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">2026 · Web &amp; UX/UI</p>
+        <article class="card tilt" data-nodes="web server">
+          <div class="model" data-model="safety" aria-hidden="true"></div>
+          <p class="meta">2026 · Web &amp; UX/UI</p>
           <h3>Sabaai-Dii-Mai Safety Application</h3>
           <p>ออกแบบ UX/UI แอป Safety Check-in และแจ้งเหตุฉุกเฉิน SOS พร้อมสร้างเว็บต้นแบบและเชื่อมต่อระบบหลังบ้าน</p>
-          <ul class="chips"><li>UX/UI</li><li>HTML/CSS/JS</li><li>Backend Integration</li></ul>
+          <ol class="flow" aria-label="เส้นทางการทำงาน"><li>UX/UI</li><li>เว็บต้นแบบ</li><li>ระบบหลังบ้าน</li></ol>
+          <ul class="chips"><li>HTML/CSS/JS</li><li>Backend Integration</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">2025 · Sripatum University</p>
+        <article class="card tilt" data-nodes="web server db">
+          <div class="model" data-model="inventory" aria-hidden="true"></div>
+          <p class="meta">2025 · Sripatum University · Group Project</p>
           <h3>Equipment &amp; Grouping Management System (EGMS)</h3>
           <p>เว็บแอป Full-Stack (PHP, MySQL) รองรับ CRUD ออกแบบ Database Schema ทดสอบ UAT &amp; Regression และทำเอกสาร Change Request / Impact Analysis</p>
-          <ul class="chips"><li>PHP</li><li>MySQL</li><li>UAT &amp; Regression</li></ul>
+          <ol class="flow" aria-label="เส้นทางการทำงาน"><li>หน้าเว็บ</li><li>PHP</li><li>MySQL</li></ol>
+          <ul class="chips"><li>CRUD</li><li>UAT &amp; Regression</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">2025 · IoT Backend</p>
+        <article class="card tilt" data-nodes="rpi mqtt server db">
+          <div class="model" data-model="webservice" aria-hidden="true"></div>
+          <p class="meta">2025 · IoT Backend</p>
           <h3>IoT Web Service (Raspberry Pi &amp; MQTT)</h3>
           <p>ระบบหลังบ้าน IoT บน Raspberry Pi ร่วมกับ MQTT, PHP และ MySQL เพื่อรับ-ส่งข้อมูลและติดตามสถานะแบบเรียลไทม์</p>
-          <ul class="chips"><li>Raspberry Pi</li><li>MQTT</li><li>PHP</li><li>MySQL</li></ul>
+          <ol class="flow" aria-label="เส้นทางการทำงาน"><li>อุปกรณ์</li><li>MQTT</li><li>PHP</li><li>MySQL</li></ol>
+          <ul class="chips"><li>Raspberry Pi</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">2024 · Sripatum University</p>
+        <article class="card tilt" data-nodes="embedded web">
+          <div class="model" data-model="farm" aria-hidden="true"></div>
+          <p class="meta">2024 · Sripatum University · Group Project</p>
           <h3>IoT Smart Farm Project</h3>
           <p>ระบบให้น้ำอัตโนมัติสำหรับต้นอ่อนทานตะวันด้วย ESP32 และแผ่นวงจร PCB ตรวจความชื้นในดินและคุณภาพน้ำแบบเรียลไทม์ พร้อมแจ้งเตือนผ่านแอป</p>
-          <ul class="chips"><li>ESP32</li><li>PCB Design</li><li>Soil Sensors</li><li>Water Quality</li><li>App Alerts</li></ul>
+          <ol class="flow" aria-label="เส้นทางการทำงาน"><li>เซนเซอร์ดินและน้ำ</li><li>ESP32 + PCB</li><li>ให้น้ำอัตโนมัติ</li><li>แจ้งเตือนในแอป</li></ol>
+          <ul class="chips"><li>Soil Sensors</li><li>Water Quality</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">2023 · Sripatum University</p>
+        <article class="card tilt" data-nodes="">
+          <div class="model" data-model="documents" aria-hidden="true"></div>
+          <p class="meta">2023 · Sripatum University · Group Project</p>
           <h3>ISO/IEC 29110 Documentation Project</h3>
-          <p>จัดทำเอกสารการพัฒนาซอฟต์แวร์ตามมาตรฐาน ISO/IEC 29110: SRS, Project Plan, System Design, Test Cases และ Configuration Management</p>
-          <ul class="chips"><li>ISO/IEC 29110</li><li>SRS</li><li>Test Cases</li></ul>
+          <p>ร่วมจัดทำเอกสารการพัฒนาซอฟต์แวร์ตามมาตรฐาน ISO/IEC 29110: SRS, Project Plan, System Design, Test Cases และ Configuration Management</p>
+          <ol class="flow" aria-label="เส้นทางการทำงาน"><li>SRS</li><li>Project Plan</li><li>System Design</li><li>Test Cases</li></ol>
+          <ul class="chips"><li>ISO/IEC 29110</li><li>Configuration Management</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">HealthTech · IoT</p>
+        <article class="card tilt" data-nodes="web">
+          <div class="model" data-model="care" aria-hidden="true"></div>
+          <p class="meta">HealthTech · IoT</p>
           <h3>Smart Care Monitor</h3>
           <p>ระบบติดตามผู้ป่วยที่ต่อยอดจากระบบเดิม รองรับการใช้งานออนไลน์และรวบรวมข้อมูลเพื่อวิเคราะห์หรือต่อยอดการคาดการณ์</p>
-          <ul class="chips"><li>Patient Monitoring</li><li>Online System</li><li>Health Data</li></ul>
+          <ol class="flow" aria-label="เส้นทางการทำงาน"><li>ระบบเดิม</li><li>ใช้งานออนไลน์</li><li>รวบรวมข้อมูล</li><li>วิเคราะห์</li></ol>
+          <ul class="chips"><li>Patient Monitoring</li><li>Health Data</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">Embedded · Robotics</p>
+        <article class="card tilt" data-nodes="embedded">
+          <div class="model" data-model="robot" aria-hidden="true"></div>
+          <p class="meta">Embedded · Robotics</p>
           <h3>Line Tracker Robot</h3>
           <p>หุ่นยนต์วิ่งตามเส้นด้วยเซนเซอร์และวงจรลอจิก ออกแบบ Truth Table และ K-Map ใช้ Logic Gate และ Motor Driver ควบคุมมอเตอร์</p>
-          <ul class="chips"><li>Line Sensors</li><li>Truth Table / K-Map</li><li>Logic Gates</li><li>Motor Driver</li></ul>
+          <ol class="flow" aria-label="เส้นทางการทำงาน"><li>Line Sensor</li><li>Logic Gates</li><li>Motor Driver</li><li>มอเตอร์</li></ol>
+          <ul class="chips"><li>Truth Table / K-Map</li></ul>
         </article>
       </div>
-      <p class="reveal"><a class="btn" href="https://www.canva.com/d/r5qcBwkP3cpRFO0" target="_blank" rel="noopener noreferrer">แฟ้มสะสมผลงานฉบับเต็มบน Canva ↗</a></p>
+      <p class="more"><a class="btn" href="https://www.canva.com/d/r5qcBwkP3cpRFO0" target="_blank" rel="noopener noreferrer">Portfolio ฉบับเต็มบน Canva ↗</a></p>
     </section>
 
-    <section id="work">
-      <h2 class="reveal" data-decrypt>Work Experience</h2>
+    <section id="experience" class="wrap">
+      <h2 lang="en">Experience</h2>
       <div class="grid two">
-        <article class="card reveal tilt">
-          <p class="tag">2026</p>
+        <article class="card tilt">
+          <p class="meta">2026</p>
           <h3>sbuyhome — IT Support</h3>
-          <ul>
+          <ul class="bullets">
             <li>ตั้งค่าและดูแลการเชื่อมต่อ VPN สำหรับ remote access</li>
             <li>กำหนดและบริหาร IP Address ของอุปกรณ์เครือข่าย</li>
             <li>ติดตั้งและบำรุงรักษา CCTV, ระบบเครือข่าย และ Smart Home</li>
@@ -183,83 +274,118 @@
             <li>ซัพพอร์ตลูกค้าด้านเทคนิคและจัดทำคู่มือการติดตั้ง</li>
           </ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">2022 — 2023</p>
+        <article class="card tilt">
+          <p class="meta">2022 — 2023</p>
           <h3>Advice — Internship (IT Support / Technician)</h3>
-          <ul>
-            <li>จัดการและจัดระเบียบเอกสารสำคัญของบริษัท</li>
-            <li>อัปเดตฐานข้อมูลการติดต่อและอีเมลขององค์กร</li>
+          <ul class="bullets">
             <li>ซ่อมบำรุงอุปกรณ์คอมพิวเตอร์ของลูกค้า</li>
             <li>ประกอบและติดตั้งระบบคอมพิวเตอร์</li>
             <li>ให้คำปรึกษาและแก้ไขปัญหาทางเทคนิคเบื้องต้น</li>
+            <li>จัดการและจัดระเบียบเอกสารสำคัญของบริษัท</li>
+            <li>อัปเดตฐานข้อมูลการติดต่อและอีเมลขององค์กร</li>
           </ul>
         </article>
       </div>
     </section>
 
-    <section id="education">
-      <h2 class="reveal" data-decrypt>Education</h2>
-      <div class="grid">
-        <article class="card reveal tilt">
-          <p class="tag">2024 — Present (Expected 2027)</p>
-          <h3>มหาวิทยาลัยศรีปทุม</h3>
-          <p>B.Eng. Computer Engineering — CGPA 3.40</p>
+    <section id="skills" class="wrap">
+      <h2 lang="en">Skills</h2>
+      <p class="lead">เรียงตามชั้นของระบบ ตั้งแต่อุปกรณ์ขึ้นไปจนถึงแอป</p>
+      <div class="skillmap">
+        <!-- ภาพชั้นของระบบแบบ 3D (CSS ล้วน) รายละเอียดอยู่ในการ์ดด้านข้าง -->
+        <div class="iso" aria-hidden="true">
+          <div class="iso-stack">
+            <div class="slab t-dev" data-tier="dev"><svg><use href="#i-camera"/></svg><svg><use href="#i-chip"/></svg><svg><use href="#i-board"/></svg></div>
+            <div class="slab t-net" data-tier="net"><svg><use href="#i-switch"/></svg><svg><use href="#i-router"/></svg></div>
+            <div class="slab t-svc" data-tier="svc"><svg><use href="#i-server"/></svg><svg><use href="#i-hub"/></svg></div>
+            <div class="slab t-app" data-tier="app"><svg><use href="#i-web"/></svg><svg><use href="#i-db"/></svg></div>
+          </div>
+        </div>
+        <div class="tiers">
+          <article class="card tier t-app" data-tier="app">
+            <h3 lang="en">Apps &amp; Data</h3>
+            <ul class="chips"><li>HTML</li><li>CSS</li><li>JavaScript</li><li>TSX</li><li>MySQL</li><li>MongoDB</li></ul>
+          </article>
+          <article class="card tier t-svc" data-tier="svc">
+            <h3 lang="en">Backend</h3>
+            <ul class="chips"><li>PHP</li><li>Apache</li><li>MQTT (Mosquitto)</li><li>Ubuntu Server</li><li>Virtual Machines</li><li>Cloud Computing</li></ul>
+          </article>
+          <article class="card tier t-net" data-tier="net">
+            <h3 lang="en">Network</h3>
+            <ul class="chips"><li>Router / Switch</li><li>Wireless AP</li><li>VPN</li><li>IP Addressing</li><li>CCTV</li></ul>
+          </article>
+          <article class="card tier t-dev" data-tier="dev">
+            <h3 lang="en">Devices</h3>
+            <ul class="chips"><li>ESP32</li><li>Raspberry Pi</li><li>PCB Design</li><li>Embedded Programming</li><li>Multimeter</li></ul>
+          </article>
+        </div>
+      </div>
+      <div class="grid extra">
+        <article class="card tilt">
+          <h3 lang="en">Programming</h3>
+          <ul class="chips"><li>Python (Intermediate)</li><li>C</li><li>C++</li><li>Java (Basic)</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">2020 — 2023</p>
-          <h3>วิทยาลัยเทคโนโลยีสารสนเทศเพชรบูรณ์</h3>
-          <p>Diploma in Computer Techniques</p>
+        <article class="card tilt">
+          <h3 lang="en">AI &amp; Data</h3>
+          <ul class="chips"><li>Machine Learning</li><li>Computer Vision</li><li>NumPy</li><li>Pandas</li><li>Model Dev &amp; Evaluation</li></ul>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">2007 — 2019</p>
-          <h3>โรงเรียนสมอทอดศึกษา</h3>
-          <p>การศึกษาขั้นพื้นฐาน</p>
+        <article class="card tilt">
+          <h3 lang="en">Languages</h3>
+          <ul class="chips"><li>Thai (Native)</li><li>English (Basic–Intermediate)</li></ul>
         </article>
       </div>
     </section>
 
-    <section id="certs">
-      <h2 class="reveal" data-decrypt>Certificates</h2>
+    <section id="education" class="wrap">
+      <h2 lang="en">Education</h2>
+      <ol class="timeline">
+        <li><p class="meta">2024 — Present (Expected 2027)</p><h3>มหาวิทยาลัยศรีปทุม</h3><p>B.Eng. Computer Engineering — CGPA 3.40</p></li>
+        <li><p class="meta">2020 — 2023</p><h3>วิทยาลัยเทคโนโลยีสารสนเทศเพชรบูรณ์</h3><p>Diploma in Computer Techniques</p></li>
+        <li><p class="meta">2007 — 2019</p><h3>โรงเรียนสมอทอดศึกษา</h3><p>การศึกษาขั้นพื้นฐาน</p></li>
+      </ol>
+    </section>
+
+    <section id="certs" class="wrap">
+      <h2 lang="en">Certificates</h2>
       <div class="grid">
-        <article class="card reveal tilt">
-          <p class="tag">Sep 14, 2026</p>
+        <article class="card tilt">
+          <p class="meta">Sep 14, 2026</p>
           <h3>AWS Academy Graduate — Generative AI Foundations</h3>
           <p>AWS Academy (12 Hours)</p>
-          <p><a href="https://www.credly.com/badges/029b4d31-841b-4a65-8687-2c860eb3c78f" target="_blank" rel="noopener noreferrer">Verify on Credly ↗</a></p>
+          <p><a href="https://www.credly.com/badges/029b4d31-841b-4a65-8687-2c860eb3c78f" target="_blank" rel="noopener noreferrer">ตรวจสอบบน Credly ↗</a></p>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">14–15 Sep 2026</p>
+        <article class="card tilt">
+          <p class="meta">14–15 Sep 2026</p>
           <h3>AWS Generative AI Foundation Program (PartyRock Challenge)</h3>
           <p>Enterprise Resources Training Co., Ltd. (ERT) &amp; AWS</p>
         </article>
-        <article class="card reveal tilt">
-          <p class="tag">04/02/2026</p>
+        <article class="card tilt">
+          <p class="meta">04/02/2026</p>
           <h3>AWS Academy Graduate — Machine Learning Foundations</h3>
           <p>AWS Academy (20 Hours)</p>
-          <p><a href="https://www.credly.com/go/MUJQknVE" target="_blank" rel="noopener noreferrer">Verify on Credly ↗</a></p>
+          <p><a href="https://www.credly.com/go/MUJQknVE" target="_blank" rel="noopener noreferrer">ตรวจสอบบน Credly ↗</a></p>
         </article>
       </div>
     </section>
 
-    <section id="contact">
-      <h2 class="reveal" data-decrypt>Contact</h2>
-      <div class="terminal reveal">
-        <p>$ cat contact.txt</p>
-        <p>email&nbsp;&nbsp;: <a href="mailto:latthaphon.sat@spumail.net">latthaphon.sat@spumail.net</a></p>
-        <p>phone&nbsp;&nbsp;: <a href="tel:0639135219">063-913-5219</a></p>
-        <p>github&nbsp;: <a href="https://github.com/poundkung11" target="_blank" rel="noopener noreferrer">github.com/poundkung11</a></p>
-        <p>base&nbsp;&nbsp;&nbsp;: Bangkok, Thailand</p>
-        <p class="cursor">$ </p>
+    <section id="contact" class="wrap">
+      <div class="contact">
+        <h2 lang="en">Contact</h2>
+        <p>ถ้าสนใจรับฝึกงานหรืออยากร่วมงานกัน ติดต่อได้เลยครับ</p>
+        <dl>
+          <div><dt>Email</dt><dd><a href="mailto:latthaphon.sat@spumail.net">latthaphon.sat@spumail.net</a></dd></div>
+          <div><dt>Phone</dt><dd><a href="tel:0639135219">063-913-5219</a></dd></div>
+          <div><dt>GitHub</dt><dd><a href="https://github.com/poundkung11" target="_blank" rel="noopener noreferrer">github.com/poundkung11</a></dd></div>
+          <div><dt>Location</dt><dd>Bangkok, Thailand</dd></div>
+        </dl>
       </div>
     </section>
   </main>
 
-  <footer>
+  <footer class="wrap">
     <p>© 2026 Latthaphon Sattha</p>
-    <p><button type="button" id="replay">↻ เล่นฉากโดนแฮกอีกครั้ง</button></p>
   </footer>
 
-  <script src="scene.bundle.js"></script>
-  <script src="intro.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
