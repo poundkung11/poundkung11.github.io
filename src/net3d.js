@@ -1,943 +1,830 @@
-/* ฉาก 3D ของเว็บ
-   1) ไดโอรามาระบบเครือข่ายในส่วนหัว — คลิกอุปกรณ์แล้วแผนผังกับโปรเจกต์เลือกตาม
-   2) โมเดล 3D บนการ์ดโปรเจกต์
-   แก้ไฟล์นี้แล้วต้อง build ใหม่ (คำสั่งอยู่ใน ../README.md) */
+/* ฉาก 3D ส่วนหัว: ชิปบนแผงวงจร ถ่ายแบบภาพสินค้า มีข้อมูลวิ่งไปตามลายทองแดง
+   - ประกอบชิ้นส่วนตอนที่เคอร์เซอร์วางกรอบฉากลง (agents.js ส่ง agents:placed) หรือตอนเห็นฉากครั้งแรกถ้าไม่มีเคอร์เซอร์
+   - ขยับตามเมาส์เล็กน้อย ตอนเลื่อนผ่าน ตัวชิปจะยกขึ้นจากแผง
+   - ลากเพื่อหมุน กดที่ชิปหรือปุ่มใต้ภาพเพื่อแยก/ประกอบชิ้นส่วน
+   - ?still หรือเครื่องตั้งค่าลดการเคลื่อนไหว: ภาพนิ่งที่ประกอบเสร็จแล้ว
+   สร้างไฟล์ net3d.js ใหม่ด้วยคำสั่งใน README.md */
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { startScreen } from "./screen3d.js";
 
 const root = document.documentElement;
 const params = new URLSearchParams(location.search);
-const reduceMotion = params.has("still") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const finePointer = window.matchMedia("(pointer: fine)").matches;
-
-const C = {
-  white: 0xffffff, soft: 0xe6ecfa, steel: 0xbfc9dc, slate: 0x394766, ink: 0x1b2440,
-  blue: 0x2f6bf0, sky: 0x57b6ff, violet: 0x8b5cf6, teal: 0x12a594, green: 0x2f9e5e,
-  lime: 0x34d27b, orange: 0xf59e0b, gold: 0xf2c14e, coral: 0xff7a59, red: 0xe5484d,
-  skin: 0xf1c7a3, hair: 0x2b2118, soil: 0x7a4b2b, cable: 0xa9b6d6, cloud: 0xdce8ff
-};
-const FADE = new THREE.Color(0xdde3f2);
-
-/* ---------- ชิ้นส่วนพื้นฐาน ---------- */
-const std = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.52, metalness: 0.08, ...extra });
-const glow = (color, strength = 0.9) => std(color, { emissive: color, emissiveIntensity: strength });
-
-function mesh(geometry, material, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(geometry, material);
-  m.position.set(x, y, z);
-  return m;
-}
-function group(...children) {
-  const g = new THREE.Group();
-  if (children.length) g.add(...children);
-  return g;
-}
-const rounded = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.05, h / 2.05, d / 2.05));
-const box = (w, h, d, color, x, y, z, r = 0.07) => mesh(rounded(w, h, d, r), std(color), x, y, z);
-const cyl = (top, bottom, h, color, x, y, z, sides = 32) => mesh(new THREE.CylinderGeometry(top, bottom, h, sides), std(color), x, y, z);
-const ball = (r, color, x, y, z) => mesh(new THREE.SphereGeometry(r, 24, 18), std(color), x, y, z);
-const led = (color, x, y, z, r = 0.055) => mesh(new THREE.SphereGeometry(r, 10, 8), glow(color), x, y, z);
-const torus = (radius, tube, color, x, y, z, arc = Math.PI * 2) => mesh(new THREE.TorusGeometry(radius, tube, 10, 64, arc), std(color), x, y, z);
-
-function waves(color, x, y, z) {
-  const g = group();
-  [0.34, 0.6].forEach((r) => {
-    const arc = torus(r, 0.04, color, 0, 0, 0, Math.PI / 2);
-    arc.rotation.z = Math.PI / 4;
-    g.add(arc);
-  });
-  g.position.set(x, y, z);
-  return g;
-}
-const pulse = (g, t) => g.children.forEach((arc, i) => arc.scale.setScalar(1 + Math.max(0, Math.sin(t * 3 - i * 1.3)) * 0.18));
-const standoffs = (g, x, z, h) => [[-x, -z], [x, -z], [-x, z], [x, z]].forEach(([px, pz]) => g.add(cyl(0.07, 0.07, h, C.steel, px, h / 2, pz, 12)));
-
-function addLights(scene) {
-  const sun = new THREE.DirectionalLight(0xffffff, 1.9);
-  sun.position.set(-6, 12, 8);
-  const fill = new THREE.DirectionalLight(0xbba4ff, 0.8);
-  fill.position.set(9, 4, -3);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb6c3e8, 1.65), sun, fill);
-}
-
-// เงานุ่มใต้วัตถุ (วาดเป็นภาพไล่สี ไม่ต้องคำนวณเงาจริง)
-let shadowMaterial;
-function shadow(w, d) {
-  if (!shadowMaterial) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
-    const g = canvas.getContext("2d");
-    const fade = g.createRadialGradient(64, 64, 6, 64, 64, 63);
-    fade.addColorStop(0, "rgba(30,45,95,.34)");
-    fade.addColorStop(1, "rgba(30,45,95,0)");
-    g.fillStyle = fade;
-    g.fillRect(0, 0, 128, 128);
-    shadowMaterial = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false });
-  }
-  const plane = mesh(new THREE.PlaneGeometry(w, d), shadowMaterial, 0, 0.015, 0);
-  plane.rotation.x = -Math.PI / 2;
-  return plane;
-}
-
-function picture(width, height, draw) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  draw(canvas.getContext("2d"));
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
-}
-
-/* ---------- อุปกรณ์ ---------- */
-function ipCamera() {
-  const head = group(box(1.36, 0.64, 0.7, C.white, 0, 0, 0, 0.18), box(1.0, 0.1, 0.82, C.blue, 0.08, 0.38, 0));
-  const lens = cyl(0.25, 0.25, 0.32, C.ink, 0.76, 0, 0);
-  lens.rotation.z = Math.PI / 2;
-  head.add(lens, ball(0.14, C.sky, 0.9, 0, 0), led(C.red, 0.42, -0.14, 0.37));
-  head.position.y = 1.46;
-  head.rotation.y = -1.15;
-  const g = group(cyl(0.55, 0.64, 0.18, C.soft, 0, 0.09, 0), cyl(0.12, 0.12, 1.08, C.slate, 0, 0.66, 0), head);
-  g.userData = { height: 1.95, tick: (t) => { head.rotation.y = -1.15 + Math.sin(t * 0.7) * 0.45; } };
-  return g;
-}
-
-function espBoard() {
-  const g = group(box(1.95, 0.15, 1.28, C.teal, 0, 0.44, 0), box(0.74, 0.17, 0.68, C.ink, -0.26, 0.59, 0), box(0.58, 0.09, 0.52, C.steel, -0.26, 0.71, 0));
-  for (let i = 0; i < 8; i++) {
-    const x = -0.8 + i * 0.23;
-    g.add(box(0.09, 0.2, 0.09, C.gold, x, 0.6, 0.53, 0.02), box(0.09, 0.2, 0.09, C.gold, x, 0.6, -0.53, 0.02));
-  }
-  for (let i = 0; i < 3; i++) g.add(box(0.06, 0.05, 0.6, C.gold, -0.9 + i * 0.1, 0.54, 0, 0.01));
-  const lamp = led(C.lime, 0.84, 0.56, 0.26, 0.075);
-  g.add(box(0.44, 0.26, 0.4, C.blue, 0.48, 0.65, 0), ball(0.11, C.white, 0.48, 0.83, 0), lamp);
-  standoffs(g, 0.8, 0.46, 0.38);
-  g.userData = { height: 1.15, tick: (t) => { lamp.material.emissiveIntensity = Math.sin(t * 5) > 0 ? 1.3 : 0.15; } };
-  return g;
-}
-
-function piBoard() {
-  const g = group(
-    box(2.05, 0.15, 1.4, C.green, 0, 0.38, 0), box(0.52, 0.15, 0.52, C.ink, -0.18, 0.52, 0.08),
-    box(0.48, 0.38, 0.34, C.steel, 0.82, 0.64, 0.4), box(0.48, 0.38, 0.34, C.steel, 0.82, 0.64, 0), box(0.48, 0.42, 0.4, C.soft, 0.82, 0.66, -0.44)
-  );
-  for (let i = 0; i < 10; i++) {
-    const x = -0.86 + i * 0.14;
-    g.add(box(0.07, 0.24, 0.07, C.gold, x, 0.57, -0.57, 0.02), box(0.07, 0.24, 0.07, C.gold, x, 0.57, -0.43, 0.02));
-  }
-  const lamp = led(C.lime, 0.2, 0.5, 0.54);
-  g.add(ball(0.1, C.red, -0.68, 0.52, 0.34), ball(0.1, C.red, -0.52, 0.52, 0.44), ball(0.1, C.red, -0.53, 0.52, 0.27), box(0.22, 0.05, 0.12, C.lime, -0.62, 0.48, 0.1), lamp);
-  standoffs(g, 0.86, 0.52, 0.32);
-  g.userData = { height: 1.15, tick: (t) => { lamp.material.emissiveIntensity = Math.sin(t * 7) > 0.3 ? 1.3 : 0.2; } };
-  return g;
-}
-
-function smartHome() {
-  const roof = mesh(new THREE.ConeGeometry(1.24, 0.76, 4), std(C.coral, { flatShading: true }), 0, 1.42, 0);
-  roof.rotation.y = Math.PI / 4;
-  const pane = mesh(rounded(0.36, 0.34, 0.08, 0.02), glow(C.orange, 0.8), 0.36, 0.62, 0.66);
-  const signal = waves(C.blue, 0, 1.95, 0);
-  const g = group(box(1.55, 1.02, 1.32, C.white, 0, 0.53, 0), roof, box(0.36, 0.6, 0.08, C.blue, -0.3, 0.33, 0.66), pane, signal);
-  g.userData = { height: 2.45, tick: (t) => { pulse(signal, t); pane.material.emissiveIntensity = 0.55 + Math.sin(t * 1.7) * 0.4; } };
-  return g;
-}
-
-function netSwitch() {
-  const g = group(box(2.65, 0.62, 1.4, C.slate, 0, 0.4, 0, 0.12), box(2.35, 0.06, 0.26, C.blue, 0, 0.73, 0.1));
-  const lamps = [];
-  for (let i = 0; i < 8; i++) {
-    const x = -1.03 + i * 0.295;
-    const lamp = led(C.lime, x, 0.55, 0.72, 0.045);
-    lamps.push(lamp);
-    g.add(box(0.21, 0.2, 0.07, C.ink, x, 0.31, 0.7, 0.02), lamp);
-  }
-  standoffs(g, 1.1, 0.5, 0.1);
-  g.userData = { height: 1.05, tick: (t) => lamps.forEach((lamp, i) => { lamp.material.emissiveIntensity = Math.sin(t * (3 + i * 1.1) + i * 2) > -0.2 ? 1.2 : 0.1; }) };
-  return g;
-}
-
-function router() {
-  const signal = waves(C.blue, 0, 1.95, -0.3);
-  const g = group(box(2.15, 0.48, 1.4, C.white, 0, 0.34, 0, 0.2), box(1.55, 0.07, 0.82, C.blue, 0, 0.6, 0.1), signal);
-  [-0.82, 0, 0.82].forEach((x) => {
-    const antenna = group(cyl(0.055, 0.075, 0.98, C.slate, 0, 0.49, 0, 12), ball(0.11, C.blue, 0, 1.0, 0));
-    antenna.position.set(x, 0.52, -0.5);
-    antenna.rotation.z = -x * 0.24;
-    g.add(antenna);
-  });
-  const lamps = [-0.5, -0.25, 0, 0.25].map((x) => led(C.lime, x, 0.36, 0.71, 0.05));
-  g.add(...lamps);
-  g.userData = { height: 2.55, tick: (t) => { pulse(signal, t); lamps.forEach((lamp, i) => { lamp.material.emissiveIntensity = Math.sin(t * 6 + i * 1.8) > 0 ? 1.2 : 0.2; }); } };
-  return g;
-}
-
-function cloud() {
-  const puffs = [[0, 0.14, 0, 0.74], [-0.8, -0.08, 0, 0.52], [0.82, -0.05, 0.02, 0.57], [0.36, 0.44, 0.1, 0.5], [-0.36, 0.36, -0.08, 0.45]];
-  const body = group(...puffs.map(([x, y, z, r]) => ball(r, C.cloud, x, y, z)), box(1.8, 0.46, 0.86, C.cloud, 0, -0.28, 0, 0.22));
-  body.position.y = 2.2;
-  const g = group(body);
-  g.userData = { height: 3.2, tick: (t) => { body.position.y = 2.2 + Math.sin(t * 1.1) * 0.14; } };
-  return g;
-}
-
-function aiCore() {
-  const core = mesh(new THREE.IcosahedronGeometry(0.62, 0), std(C.violet, { flatShading: true, emissive: C.violet, emissiveIntensity: 0.2 }), 0, 1.22, 0);
-  const ring = torus(0.95, 0.045, C.violet, 0, 1.22, 0);
-  ring.rotation.x = Math.PI / 2.4;
-  const bits = group();
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2;
-    bits.add(box(0.18, 0.18, 0.18, C.sky, Math.cos(a) * 1.02, 0, Math.sin(a) * 1.02, 0.04));
-  }
-  bits.position.y = 1.22;
-  const g = group(cyl(0.74, 0.88, 0.28, C.soft, 0, 0.14, 0), cyl(0.4, 0.52, 0.22, C.violet, 0, 0.38, 0), core, ring, bits);
-  g.userData = { height: 2.1, tick: (t) => { core.rotation.set(t * 0.5, t * 0.7, 0); ring.rotation.y = Math.sin(t * 0.8) * 0.5; bits.rotation.y = -t * 0.9; } };
-  return g;
-}
-
-function broker() {
-  const orbit = group();
-  for (let i = 0; i < 3; i++) {
-    const a = (i * Math.PI * 2) / 3;
-    const arm = cyl(0.03, 0.03, 0.98, C.steel, Math.cos(a) * 0.49, 0, Math.sin(a) * 0.49, 8);
-    arm.rotation.set(0, -a, Math.PI / 2);
-    orbit.add(arm, ball(0.22, i ? C.blue : C.teal, Math.cos(a) * 1.0, 0, Math.sin(a) * 1.0));
-  }
-  orbit.position.y = 1.12;
-  const g = group(cyl(0.74, 0.88, 0.28, C.soft, 0, 0.14, 0), cyl(0.1, 0.1, 0.6, C.steel, 0, 0.5, 0), ball(0.48, C.orange, 0, 1.12, 0), orbit);
-  g.userData = { height: 1.9, tick: (t) => { orbit.rotation.y = t * 0.9; } };
-  return g;
-}
-
-function serverRack() {
-  const g = group(box(1.95, 0.12, 1.5, C.soft, 0, 0.06, 0));
-  const lamps = [];
-  [0.36, 0.88, 1.4].forEach((y) => {
-    g.add(box(1.75, 0.46, 1.3, C.slate, 0, y, 0, 0.09), box(1.05, 0.07, 0.05, C.ink, -0.22, y, 0.66, 0.01));
-    [0.48, 0.67].forEach((x, i) => {
-      const lamp = led(i ? C.sky : C.lime, x, y, 0.67, 0.06);
-      lamps.push(lamp);
-      g.add(lamp);
-    });
-  });
-  g.userData = { height: 1.8, tick: (t) => lamps.forEach((lamp, i) => { lamp.material.emissiveIntensity = Math.sin(t * (4 + i) + i * 3) > -0.1 ? 1.2 : 0.15; }) };
-  return g;
-}
-
-function database() {
-  const g = group();
-  const discs = [0.3, 0.8, 1.3].map((y) => group(cyl(0.8, 0.8, 0.4, C.blue, 0, y, 0), cyl(0.82, 0.82, 0.07, C.white, 0, y + 0.23, 0)));
-  g.add(...discs);
-  g.userData = { height: 1.75, tick: (t) => discs.forEach((disc, i) => { disc.position.y = Math.max(0, Math.sin(t * 1.6 - i * 0.7)) * 0.07 * i; }) };
-  return g;
-}
-
-function dashboard() {
-  const face = mesh(new THREE.PlaneGeometry(2.2, 1.34), picture(256, 156, (g) => {
-    g.fillStyle = "#f6f9ff";
-    g.fillRect(0, 0, 256, 156);
-    g.fillStyle = "#2f6bf0";
-    g.fillRect(0, 0, 256, 22);
-    g.fillStyle = "#fff";
-    [11, 22, 33].forEach((x) => { g.beginPath(); g.arc(x, 11, 3.5, 0, Math.PI * 2); g.fill(); });
-    [["#2f6bf0", 10, 40], ["#12a594", 92, 54], ["#f59e0b", 174, 30]].forEach(([color, x, w]) => {
-      g.fillStyle = "#e5ecfd";
-      g.fillRect(x, 31, 72, 38);
-      g.fillStyle = color;
-      g.fillRect(x + 9, 49, w, 9);
-    });
-    g.fillStyle = "#fff";
-    g.fillRect(10, 77, 236, 69);
-    g.strokeStyle = "#8b5cf6";
-    g.lineWidth = 5;
-    g.lineJoin = "round";
-    g.beginPath();
-    [[18, 132], [50, 112], [82, 123], [114, 97], [146, 110], [178, 90], [208, 101], [238, 85]].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-    g.stroke();
-  }), 0, 0, 0.082);
-  const screen = group(box(2.4, 1.54, 0.15, C.ink, 0, 0, 0, 0.07), face);
-  screen.position.y = 1.58;
-  screen.rotation.x = -0.12;
-  const g = group(box(1.15, 0.1, 0.75, C.steel, 0, 0.05, 0), cyl(0.1, 0.1, 0.8, C.steel, 0, 0.48, -0.08), screen);
-  g.userData = { height: 2.45, tick: (t) => { screen.position.y = 1.58 + Math.sin(t * 0.9) * 0.04; } };
-  return g;
-}
-
-const DEVICES = {
-  camera: ipCamera, embedded: espBoard, rpi: piBoard, smarthome: smartHome,
-  switch: netSwitch, router, aws: cloud,
-  ai: aiCore, server: serverRack, mqtt: broker,
-  web: dashboard, db: database
-};
-
-/* ---------- ไดโอรามา ---------- */
-// ตำแหน่ง [x, z] ของอุปกรณ์ และโซน [ชื่อ, x, z, กว้าง, ลึก, สี]
-// az/el = มุมกล้อง, swing = หมุนได้ไกลสุดซ้ายขวา (เรเดียน)
-const WIDE = {
-  az: -0.56, el: 0.72, swing: 0.85, flow: "x", scale: 1.2,
-  at: {
-    camera: [-6.9, -5.4], embedded: [-6.9, -1.8], rpi: [-6.9, 1.8], smarthome: [-6.9, 5.4],
-    switch: [-2.9, 0.8], router: [0.3, 1.3], aws: [-0.4, -4.4],
-    ai: [4.5, -4.8], server: [4.5, 0], mqtt: [4.5, 4.8],
-    web: [8.3, -2.9], db: [8.3, 3.1]
-  },
-  zones: [
-    ["Devices", -6.9, 0, 3.4, 14.4, 0xd6e3ff], ["Network", -1.2, 0, 7.2, 14.4, 0xe4ddff],
-    ["Backend", 4.5, 0, 3.4, 14.4, 0xd2f1ea], ["Apps & Data", 8.3, 0, 3.4, 14.4, 0xffe9c9]
-  ]
-};
-const NARROW = {
-  az: 0, el: 0.95, swing: 0.4, flow: "z", scale: 1.14,
-  raise: { embedded: 3.4, smarthome: 1.1 }, // ยกป้ายบางอันให้สูงขึ้น จะได้ไม่ชนกันบนจอแคบ
-  at: {
-    camera: [-5.1, -8.7], embedded: [-1.7, -8.7], rpi: [1.7, -8.7], smarthome: [5.1, -8.7],
-    switch: [-3.6, -2.9], router: [0.5, -2.9], aws: [4.6, -2.9],
-    ai: [-4.5, 3.3], server: [0, 2.9], mqtt: [4.9, 2.9],
-    web: [-2.8, 8.7], db: [2.8, 8.7]
-  },
-  zones: [
-    ["Devices", 0, -8.7, 13.8, 4.8, 0xd6e3ff], ["Network", 0, -2.9, 13.8, 4.8, 0xe4ddff],
-    ["Backend", 0, 2.9, 13.8, 4.8, 0xd2f1ea], ["Apps & Data", 0, 8.7, 13.8, 4.8, 0xffe9c9]
-  ]
-};
-
-const edgeKey = (a, b) => [a, b].sort().join("-");
-const emit = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail }));
+const still = params.has("still") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const small = matchMedia("(max-width: 620px)").matches;
 const clamp = THREE.MathUtils.clamp;
+const easeOut = (p) => 1 - (1 - p) ** 3;
 
-function element(tag, className, parent, text) {
-  const el = document.createElement(tag);
-  el.className = className;
-  if (text) el.textContent = text;
-  parent.appendChild(el);
+/* ---------- ขนาด (หน่วยในฉาก) ---------- */
+const BOARD = 7.2;
+const HALF = BOARD / 2;
+const THICK = 0.16;
+const CHIP = 2.3;
+const PITCH = 0.13;
+const PINS = 16; // ขาต่อด้าน
+const PAD = [1.25, 1.55]; // ระยะแผ่นทองใต้ขาชิป วัดจากกลางชิป
+const TEX = small ? 1024 : 2048;
+const PX = TEX / BOARD;
+const FONT = "'Space Grotesk', 'Segoe UI', Arial, sans-serif";
+
+// สีบนแผง และค่าความเงา/ความเป็นโลหะของจุดเดียวกัน (G = ความหยาบ, B = ความเป็นโลหะ)
+const COLOR = { mask: "#4a0f1a", copper: "#6e1a2a", antenna: "#8f2437", gold: "#dcb052", silk: "#f4ecea", hole: "#0f0406" };
+const RM = { mask: "rgb(0,100,0)", copper: "rgb(0,100,0)", antenna: "rgb(0,100,0)", gold: "rgb(0,62,255)", silk: "rgb(0,205,0)", hole: "rgb(0,235,0)" };
+
+// ตำแหน่งชิ้นส่วน [x, z] บนแผง (x ไปทางขวา, z เข้าหาคนดู)
+const PARTS = {
+  caps: [[1.95, 1.95, Math.PI / 4], [-1.95, 1.95, -Math.PI / 4], [1.95, -1.95, -Math.PI / 4], [-1.95, -1.95, Math.PI / 4], [-2.55, 2.32, 0], [-2.55, 2.68, 0]],
+  crystal: [2.45, -2.45],
+  led: [2.55, 2.55],
+  usb: [-3.29, 0],
+  holes: [[3.12, 3.12], [-3.12, 3.12], [3.12, -3.12], [-3.12, -3.12]]
+};
+
+const SIDES = [
+  { key: "south", n: [0, 1], t: [1, 0] },
+  { key: "east", n: [1, 0], t: [0, -1] },
+  { key: "north", n: [0, -1], t: [-1, 0] },
+  { key: "west", n: [-1, 0], t: [0, 1] }
+];
+const at = (side, r, o) => [side.n[0] * r + side.t[0] * o, side.n[1] * r + side.t[1] * o];
+
+function seeded(seed) {
+  let s = seed;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+// ลายทองแดงจากขาชิปกระจายออกไป (สุ่มแบบตายตัว แผงจึงหน้าตาเหมือนเดิมทุกครั้ง)
+function makeTraces() {
+  const rnd = seeded(2027);
+  const traces = [];
+  SIDES.forEach((side) => {
+    for (let i = 0; i < PINS; i++) {
+      const o = (i - (PINS - 1) / 2) * PITCH;
+      const fan = o * 1.6;
+      const r1 = PAD[1] + 0.12;
+      const r2 = r1 + Math.abs(fan - o);
+      let end = r2 + 0.15 + rnd() * 0.4;
+      let kind = "via";
+      if (side.key === "east" && rnd() < 0.5) {
+        end = HALF - 0.1;
+        kind = "edge";
+      } else if (side.key === "west" && Math.abs(o) < 0.27) {
+        end = 2.8;
+        kind = "usb";
+      } else if (side.key === "south") {
+        end = Math.min(end + rnd() * 0.3, 2.75);
+      }
+      if (kind === "via" && rnd() < 0.1) {
+        traces.push({ points: [at(side, PAD[0] + 0.15, o), at(side, r1 + 0.06, o)], kind });
+        continue;
+      }
+      traces.push({ points: [at(side, PAD[0] + 0.15, o), at(side, r1, o), at(side, r2, fan), at(side, end, fan)], kind });
+    }
+  });
+  return traces;
+}
+
+/* ---------- วาดลายแผงวงจรลงผืนผ้าใบ ---------- */
+const P = (v) => (v + HALF) * PX;
+
+function rect(ctx, x, z, w, d, angle = 0) {
+  ctx.save();
+  ctx.translate(P(x), P(z));
+  ctx.rotate(angle);
+  ctx.fillRect((-w / 2) * PX, (-d / 2) * PX, w * PX, d * PX);
+  ctx.restore();
+}
+function ring(ctx, paint, x, z, outer, inner) {
+  ctx.fillStyle = paint.gold;
+  ctx.beginPath();
+  ctx.arc(P(x), P(z), outer * PX, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = paint.hole;
+  ctx.beginPath();
+  ctx.arc(P(x), P(z), inner * PX, 0, Math.PI * 2);
+  ctx.fill();
+}
+function text(ctx, value, x, z, size, weight = 600, spacing = 0.12, angle = 0) {
+  ctx.save();
+  ctx.translate(P(x), P(z));
+  ctx.rotate(angle);
+  ctx.font = `${weight} ${(size * PX).toFixed(1)}px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if ("letterSpacing" in ctx) ctx.letterSpacing = `${(size * PX * spacing).toFixed(1)}px`;
+  ctx.fillText(value, 0, 0);
+  ctx.restore();
+}
+
+function paintBoard(ctx, paint, traces, detail) {
+  ctx.save();
+  ctx.fillStyle = paint.mask;
+  ctx.fillRect(0, 0, TEX, TEX);
+
+  if (detail) {
+    // ผิวหมึกเคลือบ: จุดเล็กๆ จางๆ
+    const rnd = seeded(7);
+    for (let i = 0; i < 9000; i++) {
+      ctx.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.05)";
+      ctx.fillRect(rnd() * TEX, rnd() * TEX, 2, 2);
+    }
+    // เงาใต้ตัวชิป
+    ctx.save();
+    ctx.shadowColor = "rgba(18, 3, 7, 0.85)";
+    ctx.shadowBlur = 0.35 * PX;
+    ctx.fillStyle = "rgba(18, 3, 7, 0.7)";
+    ctx.fillRect(P(-CHIP / 2 + 0.05), P(-CHIP / 2 + 0.05), (CHIP - 0.1) * PX, (CHIP - 0.1) * PX);
+    ctx.restore();
+  }
+
+  // ลายทองแดงใต้หมึกเคลือบ
+  ctx.strokeStyle = paint.copper;
+  ctx.lineWidth = 0.05 * PX;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  traces.forEach(({ points }) => {
+    ctx.beginPath();
+    points.forEach(([x, z], i) => (i ? ctx.lineTo(P(x), P(z)) : ctx.moveTo(P(x), P(z))));
+    ctx.stroke();
+  });
+  // เส้นไฟเลี้ยงหนาๆ ไปหาคาปาซิเตอร์
+  ctx.lineWidth = 0.11 * PX;
+  [[[-1.3, 1.3], [-1.95, 1.95], [-2.55, 2.32]], [[-2.55, 2.68], [-2.9, 2.9]]].forEach((line) => {
+    ctx.beginPath();
+    line.forEach(([x, z], i) => (i ? ctx.lineTo(P(x), P(z)) : ctx.moveTo(P(x), P(z))));
+    ctx.stroke();
+  });
+
+  // เสาอากาศ Wi-Fi แบบลายบนแผง (ขอบด้านหลัง)
+  ctx.strokeStyle = paint.antenna;
+  ctx.lineWidth = 0.07 * PX;
+  ctx.beginPath();
+  ctx.moveTo(P(-1.5), P(-2.75));
+  for (let i = 0; i < 6; i++) {
+    const x = -1.5 + i * 0.6;
+    ctx.lineTo(P(x), P(-3.38));
+    ctx.lineTo(P(x + 0.3), P(-3.38));
+    ctx.lineTo(P(x + 0.3), P(-2.92));
+    ctx.lineTo(P(x + 0.6), P(-2.92));
+  }
+  ctx.stroke();
+
+  // แผ่นทองที่ไม่มีหมึกเคลือบ
+  ctx.fillStyle = paint.gold;
+  SIDES.forEach((side) => {
+    for (let i = 0; i < PINS; i++) {
+      const o = (i - (PINS - 1) / 2) * PITCH;
+      const [x, z] = at(side, (PAD[0] + PAD[1]) / 2, o);
+      const radial = PAD[1] - PAD[0];
+      ctx.fillStyle = paint.gold;
+      rect(ctx, x, z, side.n[0] ? radial : 0.078, side.n[0] ? 0.078 : radial);
+    }
+  });
+  traces.forEach(({ points, kind }) => {
+    const [x, z] = points[points.length - 1];
+    if (kind === "via") ring(ctx, paint, x, z, 0.06, 0.026);
+    if (kind === "edge") {
+      ctx.fillStyle = paint.gold;
+      rect(ctx, HALF - 0.11, z, 0.22, 0.085);
+      ring(ctx, paint, HALF, z, 0.05, 0.03);
+    }
+    if (kind === "usb") {
+      ctx.fillStyle = paint.gold;
+      rect(ctx, x - 0.08, z, 0.2, 0.07);
+    }
+  });
+  ctx.fillStyle = paint.gold;
+  PARTS.caps.forEach(([x, z, angle]) => {
+    const dx = Math.cos(angle) * 0.11;
+    const dz = Math.sin(angle) * 0.11;
+    rect(ctx, x - dx, z - dz, 0.09, 0.15, angle);
+    rect(ctx, x + dx, z + dz, 0.09, 0.15, angle);
+  });
+  rect(ctx, PARTS.crystal[0] - 0.33, PARTS.crystal[1], 0.2, 0.3);
+  rect(ctx, PARTS.crystal[0] + 0.33, PARTS.crystal[1], 0.2, 0.3);
+  rect(ctx, PARTS.led[0] - 0.1, PARTS.led[1], 0.08, 0.14);
+  rect(ctx, PARTS.led[0] + 0.1, PARTS.led[1], 0.08, 0.14);
+  rect(ctx, -3.06, -0.48, 0.24, 0.12);
+  rect(ctx, -3.06, 0.48, 0.24, 0.12);
+  PARTS.holes.forEach(([x, z]) => ring(ctx, paint, x, z, 0.24, 0.13));
+  // vias เสริมตามมุม
+  const rnd = seeded(99);
+  for (let i = 0; i < 26; i++) {
+    const x = (rnd() < 0.5 ? -1 : 1) * (2.25 + rnd() * 0.75);
+    const z = (rnd() < 0.5 ? -1 : 1) * (2.25 + rnd() * 0.75);
+    if (Math.hypot(Math.abs(x) - 3.12, Math.abs(z) - 3.12) < 0.42) continue;
+    if (Math.hypot(x - PARTS.led[0], z - PARTS.led[1]) < 0.35 || Math.hypot(x - PARTS.crystal[0], z - PARTS.crystal[1]) < 0.62) continue;
+    if (x < -2.2 && z > 2.1 && z < 2.95) continue;
+    ring(ctx, paint, x, z, 0.05, 0.022);
+  }
+
+  // ตัวอักษรสีขาวบนแผง
+  ctx.fillStyle = paint.silk;
+  ctx.strokeStyle = paint.silk;
+  ctx.lineWidth = 0.022 * PX;
+  ctx.strokeRect(P(-CHIP / 2 - 0.05), P(-CHIP / 2 - 0.05), (CHIP + 0.1) * PX, (CHIP + 0.1) * PX);
+  ctx.beginPath();
+  ctx.arc(P(-1.4), P(-1.4), 0.05 * PX, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeRect(P(PARTS.crystal[0] - 0.5), P(PARTS.crystal[1] - 0.26), 1.0 * PX, 0.52 * PX);
+  ctx.strokeRect(P(PARTS.led[0] - 0.2), P(PARTS.led[1] - 0.14), 0.4 * PX, 0.28 * PX);
+  ctx.strokeRect(P(-3.6), P(-0.5), 0.72 * PX, 1.0 * PX);
+  text(ctx, "U1", -1.5, -1.62, 0.13);
+  text(ctx, "Y1", PARTS.crystal[0], PARTS.crystal[1] - 0.42, 0.13);
+  text(ctx, "D1", PARTS.led[0], PARTS.led[1] - 0.3, 0.13);
+  text(ctx, "J1", -2.7, -0.75, 0.13);
+  text(ctx, "ANT", 1.95, -3.12, 0.13);
+  text(ctx, "C1", 2.3, 1.7, 0.11);
+  text(ctx, "C2", -2.3, 1.7, 0.11);
+  text(ctx, "C3", 2.3, -1.7, 0.11);
+  text(ctx, "C4", -2.3, -1.7, 0.11);
+  text(ctx, "C5", -2.15, 2.5, 0.11);
+  text(ctx, "USB-C", -2.85, 0.82, 0.11);
+  text(ctx, "LATTHAPHON SATTHA", 0, 3.08, 0.22, 700, 0.16);
+  text(ctx, "IoT · NETWORK · FULL-STACK   REV 2026", 0, 3.36, 0.115, 600, 0.2);
+  text(ctx, "I/O", 2.75, 1.9, 0.12, 600, 0.12, -Math.PI / 2);
+  ctx.restore();
+}
+
+// ลายสลักบนตัวชิป
+function paintMarking(ctx, size) {
+  const s = size / 1000;
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = "rgba(170, 178, 192, 0.9)";
+  ctx.strokeStyle = "rgba(170, 178, 192, 0.9)";
+  // สัญลักษณ์เครือข่ายแบบเดียวกับโลโก้เว็บ
+  ctx.lineWidth = 9 * s;
+  ctx.beginPath();
+  ctx.moveTo(150 * s, 300 * s);
+  ctx.lineTo(200 * s, 205 * s);
+  ctx.lineTo(250 * s, 300 * s);
+  ctx.closePath();
+  ctx.stroke();
+  [[200, 205], [150, 300], [250, 300]].forEach(([x, y]) => {
+    ctx.beginPath();
+    ctx.arc(x * s, y * s, 24 * s, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.font = `700 ${120 * s}px ${FONT}`;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = `${-2 * s}px`;
+  ctx.fillText("LATTHAPHON", 120 * s, 520 * s, 760 * s);
+  ctx.font = `600 ${50 * s}px ${FONT}`;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = `${6 * s}px`;
+  ctx.fillText("IoT · NET · FULL-STACK", 124 * s, 610 * s, 760 * s);
+  ctx.font = `500 ${44 * s}px ${FONT}`;
+  ctx.fillText("LS-2027   TH", 124 * s, 800 * s);
+  // รอยบุ๋มบอกขา 1
+  ctx.fillStyle = "rgba(8, 9, 12, 0.6)";
+  ctx.beginPath();
+  ctx.arc(110 * s, 890 * s, 34 * s, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function canvas(size) {
+  const el = document.createElement("canvas");
+  el.width = size;
+  el.height = size;
   return el;
 }
+function glowTexture() {
+  const el = canvas(128);
+  const ctx = el.getContext("2d");
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.22, "rgba(255,255,255,0.75)");
+  g.addColorStop(0.5, "rgba(255,255,255,0.18)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(el);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+function shadowTexture() {
+  const el = canvas(256);
+  const ctx = el.getContext("2d");
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, "rgba(40, 10, 16, 0.6)");
+  g.addColorStop(0.4, "rgba(40, 10, 16, 0.3)");
+  g.addColorStop(0.75, "rgba(40, 10, 16, 0.06)");
+  g.addColorStop(1, "rgba(40, 10, 16, 0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const texture = new THREE.CanvasTexture(el);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
-function startDiorama() {
-  const stage = document.getElementById("stage");
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  const canvas = renderer.domElement;
-  canvas.setAttribute("aria-hidden", "true");
-  stage.appendChild(canvas);
+function roundedRect(w, h, r) {
+  const shape = new THREE.Shape();
+  const x = -w / 2;
+  const y = -h / 2;
+  shape.moveTo(x + r, y);
+  shape.lineTo(x + w - r, y);
+  shape.absarc(x + w - r, y + r, r, -Math.PI / 2, 0);
+  shape.lineTo(x + w, y + h - r);
+  shape.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2);
+  shape.lineTo(x + r, y + h);
+  shape.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI);
+  shape.lineTo(x, y + r);
+  shape.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+  return shape;
+}
+
+// ขาชิปแบบปีกนก: ออกจากตัวชิป งอลง แล้ววางราบบนแผ่นทอง
+function pinGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.175);
+  shape.lineTo(0.1, 0.175);
+  shape.lineTo(0.19, 0.034);
+  shape.lineTo(0.37, 0.034);
+  shape.lineTo(0.37, 0);
+  shape.lineTo(0.17, 0);
+  shape.lineTo(0.082, 0.141);
+  shape.lineTo(0, 0.141);
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.062, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 1, curveSegments: 1 });
+  geometry.translate(0, 0, -0.031);
+  return geometry;
+}
+
+/* ---------- ฉาก ---------- */
+function startChip(stage) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.75 : 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.02;
+  renderer.setClearColor(0x000000, 0);
+  renderer.debug.checkShaderErrors = false; // ข้ามการถามผลคอมไพล์ทีละตัว (ช่วยให้เริ่มเร็วขึ้น)
+  renderer.domElement.setAttribute("aria-hidden", "true");
+  stage.appendChild(renderer.domElement);
+  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const scene = new THREE.Scene();
-  addLights(scene);
-  const camera = new THREE.PerspectiveCamera(28, 1, 0.5, 400);
-  const floor = group();
-  const wiring = group();
-  scene.add(floor, wiring);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  scene.environment = pmrem.fromScene(room, 0.04).texture;
+  scene.environmentIntensity = 0.95;
+  room.dispose();
+  pmrem.dispose();
 
-  const zoneLabels = element("div", "labels", stage);
-  const labels = element("div", "labels tags", stage);
-  const hint = element("p", "stage-hint", stage, finePointer ? "ลากเพื่อหมุน · คลิกอุปกรณ์เพื่อดูงาน" : "ปัดซ้ายขวาเพื่อหมุน · แตะอุปกรณ์เพื่อดูงาน");
-  // กล่องคำอธิบายอยู่ในหน้าตลอด (คลาส idle ซ่อนไว้) โปรแกรมอ่านหน้าจอจะได้ประกาศตอนเลือกอุปกรณ์
-  const info = element("div", "stage-info idle", stage.parentElement); // จอแคบจะย้ายลงใต้ฉาก
-  const infoText = element("div", "", info);
-  infoText.setAttribute("role", "status");
-  const infoTitle = element("b", "", infoText);
-  const infoDesc = element("p", "", infoText);
-  const infoActions = element("p", "stage-actions", info);
-  const infoClose = element("button", "btn small", infoActions, "ปิด");
-  infoClose.type = "button";
-  infoClose.addEventListener("click", () => emit("net:clear"));
+  const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 120);
+  const key = new THREE.DirectionalLight(0xffffff, 2.1);
+  key.position.set(-4, 9, 5);
+  const rim = new THREE.DirectionalLight(0xffdcdc, 1.6);
+  rim.position.set(6, 3.5, -6);
+  const sweep = new THREE.PointLight(0xffffff, 0, 7, 2);
+  scene.add(key, rim, sweep);
 
-  const devices = new Map();
-  Object.entries(DEVICES).forEach(([id, build]) => {
-    const model = build();
-    const holder = group(model);
-    holder.userData.id = id;
-    const ring = torus(1.55, 0.07, C.blue, 0, 0.06, 0);
-    ring.rotation.x = Math.PI / 2;
-    ring.visible = false;
-    const blob = shadow(3.6, 2.9);
-    scene.add(holder, ring, blob);
-    const materials = [];
-    holder.traverse((o) => {
-      if (!o.material) return;
-      o.material.userData.color = o.material.color.clone();
-      o.material.userData.emissive = o.material.emissive?.clone();
-      materials.push(o.material);
-    });
-    const node = document.querySelector(`.node[data-node="${id}"]`);
-    const label = element("button", "tag3d", labels, node?.querySelector("b")?.textContent || id);
-    label.type = "button";
-    label.setAttribute("aria-pressed", "false");
-    label.addEventListener("click", () => emit("net:select", { id }));
-    devices.set(id, { id, model, holder, ring, blob, materials, node, label, lift: 0, dim: 0, targetLift: 0, targetDim: 0 });
+  // ผิวแผงวงจร: สี + ความเงา/โลหะ จากผืนผ้าใบเดียวกัน
+  const traces = makeTraces();
+  const colorCanvas = canvas(TEX);
+  const rmCanvas = canvas(TEX);
+  const colorMap = new THREE.CanvasTexture(colorCanvas);
+  const rmMap = new THREE.CanvasTexture(rmCanvas);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  [colorMap, rmMap].forEach((texture) => {
+    texture.anisotropy = anisotropy;
+    texture.repeat.set(1 / BOARD, 1 / BOARD);
+    texture.offset.set(0.5, 0.5);
   });
-
-  let layout = null;
-  let cables = [];
-  let zones = [];
-  let base = null;
-  let state = { selected: null, focus: false, found: 0, used: [], passed: [], lit: [], links: [] };
-
-  function clear(target) {
-    target.children.forEach((child) => { child.geometry?.dispose(); child.material?.dispose?.(); });
-    target.clear();
+  const markCanvas = canvas(small ? 512 : 1024);
+  const markMap = new THREE.CanvasTexture(markCanvas);
+  markMap.colorSpace = THREE.SRGBColorSpace;
+  markMap.anisotropy = anisotropy;
+  function paint() {
+    paintBoard(colorCanvas.getContext("2d"), COLOR, traces, true);
+    paintBoard(rmCanvas.getContext("2d"), RM, traces, false);
+    paintMarking(markCanvas.getContext("2d"), markCanvas.width);
+    colorMap.needsUpdate = true;
+    rmMap.needsUpdate = true;
+    markMap.needsUpdate = true;
   }
+  // วาดลายจริงตอนเตรียมตัวท้ายฟังก์ชัน (รอฟอนต์ก่อน จะได้วาดครั้งเดียว)
 
-  function applyLayout(next) {
-    layout = next;
-    devices.forEach((d) => {
-      const [x, z] = layout.at[d.id];
-      d.holder.position.set(x, d.lift, z);
-      d.ring.position.set(x, 0.07, z);
-      d.blob.position.set(x, 0.015, z);
-      [d.holder, d.ring, d.blob].forEach((o) => o.scale.setScalar(layout.scale));
-      d.top = d.model.userData.height * layout.scale;
-    });
+  const rig = new THREE.Group();
+  const boardGroup = new THREE.Group();
+  const chipGroup = new THREE.Group();
+  rig.add(boardGroup);
+  boardGroup.add(chipGroup);
+  scene.add(rig);
 
-    clear(floor);
-    zoneLabels.replaceChildren();
-    const bounds = new THREE.Box2();
-    zones = layout.zones.map(([name, x, z, w, depth, color]) => {
-      floor.add(box(w, 0.5, depth, color, x, -0.25, z, 0.24));
-      bounds.expandByPoint(new THREE.Vector2(x - w / 2, z - depth / 2)).expandByPoint(new THREE.Vector2(x + w / 2, z + depth / 2));
-      // จอกว้าง: ชื่อโซนอยู่ใต้ขอบหน้า / จอแคบ: อยู่มุมซ้ายล่างของโซน
-      const wide = layout.flow === "x";
-      const anchor = wide ? new THREE.Vector3(x, 0, z + depth / 2 + 0.2) : new THREE.Vector3(x - w / 2 + 0.2, 0, z + depth / 2 - 0.15);
-      return { anchor, ax: wide ? -0.5 : 0, ay: wide ? 0 : -1, label: element("span", "zone3d", zoneLabels, name) };
-    });
-    const size = bounds.getSize(new THREE.Vector2());
-    const middle = bounds.getCenter(new THREE.Vector2());
-    base = { x: middle.x, z: middle.y, w: size.x + 1.3, d: size.y + 1.3 };
-    floor.add(box(base.w, 0.45, base.d, C.white, base.x, -0.76, base.z, 0.22));
+  const boardGeometry = new THREE.ExtrudeGeometry(roundedRect(BOARD, BOARD, 0.42), {
+    depth: THICK - 0.04, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 10
+  });
+  boardGeometry.rotateX(-Math.PI / 2);
+  boardGeometry.translate(0, -(THICK - 0.02), 0);
+  const top = new THREE.MeshPhysicalMaterial({
+    map: colorMap, roughnessMap: rmMap, metalnessMap: rmMap, roughness: 1, metalness: 1, clearcoat: 0.55, clearcoatRoughness: 0.32
+  });
+  const edge = new THREE.MeshStandardMaterial({ color: 0xd6c69a, roughness: 0.62 });
+  boardGroup.add(new THREE.Mesh(boardGeometry, [top, edge]));
 
-    clear(wiring);
-    cables = window.netEdges.map(([a, b], index) => {
-      const [ax, az] = layout.at[a];
-      const [bx, bz] = layout.at[b];
-      const v = (x, y, z) => new THREE.Vector3(x, y, z);
-      let curve;
-      if (layout.flow === "x") {
-        const mid = (ax + bx) / 2;
-        curve = Math.abs(ax - bx) < 0.1 ? new THREE.LineCurve3(v(ax, 0.14, az), v(bx, 0.14, bz)) : new THREE.CubicBezierCurve3(v(ax, 0.14, az), v(mid, 0.14, az), v(mid, 0.14, bz), v(bx, 0.14, bz));
-      } else {
-        const mid = (az + bz) / 2;
-        curve = Math.abs(az - bz) < 0.1 ? new THREE.LineCurve3(v(ax, 0.14, az), v(bx, 0.14, bz)) : new THREE.CubicBezierCurve3(v(ax, 0.14, az), v(ax, 0.14, mid), v(bx, 0.14, mid), v(bx, 0.14, bz));
-      }
-      const wire = mesh(new THREE.TubeGeometry(curve, 48, 0.085, 8, false), std(C.cable));
-      const packet = mesh(new THREE.SphereGeometry(0.2, 14, 10), glow(C.blue, 0.55));
-      wiring.add(wire, packet);
-      return { key: edgeKey(a, b), wire, packet, curve, at: (index * 0.37) % 1, speed: 0.2 + (index % 3) * 0.05, lit: 0, fade: 0, targetLit: 0, targetFade: 0 };
-    });
-    applyState();
-  }
+  const metal = new THREE.MeshStandardMaterial({ color: 0xe4e7ec, metalness: 1, roughness: 0.26 });
+  const brushed = new THREE.MeshStandardMaterial({ color: 0xd2d6dc, metalness: 1, roughness: 0.4 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.7 });
 
-  function applyState() {
-    const used = new Set(state.used);
-    const passed = new Set(state.passed);
-    const lit = new Set(state.lit);
-    devices.forEach((d) => {
-      const on = d.id === state.selected;
-      const inUse = Boolean(state.selected) && used.has(d.id);
-      d.targetLift = on ? 0.7 : inUse ? 0.35 : 0;
-      d.targetDim = state.focus && !on && !used.has(d.id) && !passed.has(d.id) ? 1 : 0;
-      d.ring.visible = on || inUse;
-      d.ring.material.color.setHex(on ? C.blue : C.sky);
-      d.label.setAttribute("aria-pressed", String(on));
-      d.label.classList.toggle("related", inUse && !on);
-      d.label.classList.toggle("dim", d.targetDim === 1);
-    });
-    cables.forEach((c) => {
-      c.targetLit = state.selected && lit.has(c.key) ? 1 : 0;
-      c.targetFade = state.selected && !lit.has(c.key) ? 1 : 0;
-    });
-
-    const node = state.selected ? devices.get(state.selected).node : null;
-    info.classList.toggle("idle", !node);
-    infoActions.hidden = !node;
-    hint.hidden = Boolean(node);
-    infoTitle.textContent = node ? node.dataset.title : "";
-    infoDesc.textContent = node ? node.dataset.desc : "";
-    // ลิงก์ชุดเดียวกับกล่องคำอธิบายของผัง 2D (app.js ส่งมาใน net:state)
-    const links = state.links.map(([href, text], i) => {
-      const a = document.createElement("a");
-      a.className = i ? "btn small" : "btn small primary";
-      a.href = href;
-      a.textContent = text;
-      return a;
-    });
-    infoActions.replaceChildren(...links, infoClose);
-  }
-
-  /* ----- กล้อง ----- */
-  const target = new THREE.Vector3();
-  let distance = 60;
-  let turned = 60; // ระยะตอนหมุนสุด จะได้ไม่ล้นกรอบ
-
-  function place(az, el, d) {
-    camera.position.set(target.x + d * Math.cos(el) * Math.sin(az), target.y + d * Math.sin(el), target.z + d * Math.cos(el) * Math.cos(az));
-    camera.lookAt(target);
-    camera.updateMatrixWorld();
-  }
-
-  // หาระยะกล้องที่เห็นทั้งแท่นและป้ายชื่อพอดีกรอบ
-  function fit() {
-    const points = [];
-    [-1, 1].forEach((i) => [-1, 1].forEach((j) => points.push(new THREE.Vector3(base.x + (i * base.w) / 2, -0.98, base.z + (j * base.d) / 2))));
-    devices.forEach((d) => {
-      const [x, z] = layout.at[d.id];
-      points.push(new THREE.Vector3(x, d.top + 0.7 + (layout.raise?.[d.id] || 0), z));
-    });
-    new THREE.Box3().setFromPoints(points).getCenter(target);
-    const projected = () => points.map((p) => p.clone().project(camera));
-    const search = (az = layout.az) => {
-      let near = 5;
-      let far = 400;
-      for (let i = 0; i < 32; i++) {
-        const mid = (near + far) / 2;
-        place(az, layout.el, mid);
-        if (projected().every((p) => Math.abs(p.x) <= 0.97 && Math.abs(p.y) <= 0.94)) far = mid;
-        else near = mid;
-      }
-      return far;
-    };
-    for (let pass = 0; pass < 3; pass++) {
-      distance = search();
-      place(layout.az, layout.el, distance);
-      const all = projected();
-      const midX = (Math.min(...all.map((p) => p.x)) + Math.max(...all.map((p) => p.x))) / 2;
-      const midY = (Math.min(...all.map((p) => p.y)) + Math.max(...all.map((p) => p.y))) / 2;
-      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * distance;
-      target.add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(midX * half * camera.aspect));
-      target.add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(midY * half));
+  // ตัวชิป ขา และลายสลัก
+  const body = new THREE.Mesh(new RoundedBoxGeometry(CHIP, 0.3, CHIP, 4, 0.05), new THREE.MeshPhysicalMaterial({
+    color: 0x16181d, roughness: 0.5, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.26
+  }));
+  body.position.y = 0.2;
+  const marking = new THREE.Mesh(new THREE.PlaneGeometry(CHIP * 0.9, CHIP * 0.9), new THREE.MeshStandardMaterial({
+    map: markMap, transparent: true, roughness: 0.78, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+  }));
+  marking.rotation.x = -Math.PI / 2;
+  marking.position.y = 0.352;
+  const pins = new THREE.InstancedMesh(pinGeometry(), metal, PINS * 4);
+  const turn = new THREE.Matrix4();
+  const shift = new THREE.Matrix4();
+  [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((angle, s) => {
+    for (let i = 0; i < PINS; i++) {
+      const o = (i - (PINS - 1) / 2) * PITCH;
+      pins.setMatrixAt(s * PINS + i, turn.makeRotationY(angle).multiply(shift.makeTranslation(CHIP / 2 - 0.02, 0, o)));
     }
-    distance = search() * 1.015;
-    turned = Math.max(distance, search(layout.az - layout.swing), search(layout.az + layout.swing));
+  });
+  chipGroup.add(body, marking, pins);
+
+  // ชิ้นส่วนเล็ก: แต่ละชิ้นตกลงมาวางตอนประกอบ
+  const parts = [];
+  const addPart = (object, x, z, delay) => {
+    object.position.set(x, 0, z);
+    boardGroup.add(object);
+    parts.push({ object, delay });
+  };
+  const ceramic = new THREE.MeshStandardMaterial({ color: 0xb8936a, roughness: 0.6 });
+  PARTS.caps.forEach(([x, z, angle], i) => {
+    const cap = new THREE.Group();
+    const middle = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.12, 0.12, 2, 0.02), ceramic);
+    middle.position.y = 0.065;
+    const ends = [-0.1, 0.1].map((dx) => {
+      const end = new THREE.Mesh(new RoundedBoxGeometry(0.06, 0.13, 0.13, 2, 0.02), metal);
+      end.position.set(dx, 0.065, 0);
+      return end;
+    });
+    cap.add(middle, ...ends);
+    cap.rotation.y = -angle;
+    addPart(cap, x, z, 0.3 + i * 0.06);
+  });
+  const crystal = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.2, 0.36, 3, 0.07), brushed);
+  crystal.position.y = 0.1;
+  const crystalGroup = new THREE.Group();
+  crystalGroup.add(crystal);
+  addPart(crystalGroup, PARTS.crystal[0], PARTS.crystal[1], 0.42);
+
+  const usb = new THREE.Group();
+  const shell = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.24, 0.8, 4, 0.1), metal);
+  shell.position.y = 0.12;
+  const mouth = new THREE.Mesh(new RoundedBoxGeometry(0.04, 0.1, 0.62, 2, 0.02), dark);
+  mouth.position.set(-0.3, 0.12, 0);
+  usb.add(shell, mouth);
+  addPart(usb, PARTS.usb[0], PARTS.usb[1], 0.5);
+
+  const glow = glowTexture();
+  const led = new THREE.Group();
+  const ledBody = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.08, 0.13, 2, 0.02), new THREE.MeshStandardMaterial({ color: 0xf2f3ef, roughness: 0.35 }));
+  ledBody.position.y = 0.04;
+  const lens = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.09), new THREE.MeshStandardMaterial({ color: 0xff2d47, emissive: 0xff2d47, emissiveIntensity: 2 }));
+  lens.position.y = 0.085;
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xff4d63, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+  halo.position.y = 0.12;
+  halo.scale.setScalar(0.75);
+  led.add(ledBody, lens, halo);
+  addPart(led, PARTS.led[0], PARTS.led[1], 0.56);
+  // แสงใต้ชิปตอนแยกชิ้นส่วน
+  const core = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), new THREE.MeshBasicMaterial({ map: glow, color: 0xff2d47, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, opacity: 0 }));
+  core.rotation.x = -Math.PI / 2;
+  core.position.y = 0.02;
+  boardGroup.add(core);
+
+  // ข้อมูลวิ่งไปตามลายทองแดง: จุดเรืองแสงพร้อมหาง
+  const routes = traces.filter((trace) => trace.points.length > 2).map((trace) => {
+    const pts = trace.points.map(([x, z]) => new THREE.Vector3(x, 0.012, z));
+    const lengths = [0];
+    for (let i = 1; i < pts.length; i++) lengths.push(lengths[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    return { pts, lengths, total: lengths[lengths.length - 1] };
+  });
+  const rnd = seeded(31);
+  const COUNT = small ? 16 : 28;
+  const TRAIL = 6;
+  const pulses = Array.from({ length: COUNT }, () => ({ route: routes[Math.floor(rnd() * routes.length)], s: -rnd() * 4, speed: 1.1 + rnd() * 1.1, out: rnd() < 0.6 }));
+  const trails = Array.from({ length: TRAIL }, (_, k) => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(COUNT * 3), 3));
+    const points = new THREE.Points(geometry, new THREE.PointsMaterial({
+      map: glow, color: k === 0 ? 0xffd3d9 : 0xff3b55, size: 0.34 * (1 - k / (TRAIL + 1)), transparent: true,
+      opacity: 1 - k / TRAIL * 0.85, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+    }));
+    points.frustumCulled = false;
+    boardGroup.add(points);
+    return points;
+  });
+  const spot = new THREE.Vector3();
+  function pointOn(route, distance, out) {
+    const d = out ? distance : route.total - distance;
+    let i = 1;
+    while (i < route.lengths.length - 1 && route.lengths[i] < d) i++;
+    const span = route.lengths[i] - route.lengths[i - 1] || 1;
+    return spot.lerpVectors(route.pts[i - 1], route.pts[i], (d - route.lengths[i - 1]) / span);
   }
-
-  const pointer = { x: 0, y: 0 };
-  const view = { az: 0, el: 0.7 };
-  let drag = 0;
-  let down = null;
-  let idle = 0;
-  let time = 0;
-  let width = 1;
-  let height = 1;
-  const projectedPoint = new THREE.Vector3();
-
-  const screenY = (point) => ((1 - projectedPoint.copy(point).project(camera).y) / 2) * height;
-
-  // วางป้าย HTML ให้ตรงกับจุดในฉาก; ax/ay บอกว่าป้ายยื่นไปทางไหนของจุด
-  function pin(el, point, ax, ay) {
-    projectedPoint.copy(point).project(camera);
-    const w = el.offsetWidth;
-    const x = clamp(((projectedPoint.x + 1) / 2) * width + ax * w, 4, Math.max(4, width - w - 4));
-    const y = ((1 - projectedPoint.y) / 2) * height + ay * el.offsetHeight;
-    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-    el.style.zIndex = String(Math.round((1 - projectedPoint.z) * 10000));
-  }
-
-  const anchor = new THREE.Vector3();
-  function draw(dt) {
-    time += dt;
-    idle += dt;
-    const k = reduceMotion ? 1 : Math.min(1, dt * 5);
-    const scrolled = reduceMotion ? 0 : clamp(window.scrollY / Math.max(1, stage.offsetHeight), 0, 1);
-    if (!down && idle > 5) drag *= 0.99;
-    const sway = reduceMotion ? 0 : Math.sin(time * 0.22) * 0.07 + pointer.x * 0.18;
-    view.az += (layout.az + drag + sway - view.az) * (down ? 1 : k);
-    view.el += (layout.el + (reduceMotion ? 0 : -pointer.y * 0.09) + scrolled * 0.34 - view.el) * k;
-    const spread = clamp(Math.abs(view.az - layout.az) / layout.swing, 0, 1);
-    place(view.az, view.el, (distance + (turned - distance) * spread) * (1 + scrolled * 0.05));
-
-    devices.forEach((d) => {
-      if (!reduceMotion) d.model.userData.tick?.(time);
-      d.lift += (d.targetLift - d.lift) * k;
-      d.dim += (d.targetDim - d.dim) * k;
-      d.holder.position.y = d.lift;
-      d.materials.forEach((m) => {
-        m.color.copy(m.userData.color).lerp(FADE, d.dim * 0.75);
-        if (m.userData.emissive) m.emissive.copy(m.userData.emissive).multiplyScalar(1 - d.dim * 0.9);
+  function movePulses(dt, fade) {
+    trails.forEach((points, k) => {
+      const array = points.geometry.attributes.position.array;
+      pulses.forEach((pulse, i) => {
+        if (k === 0) {
+          pulse.s += dt * pulse.speed;
+          if (pulse.s > pulse.route.total + 1.5) {
+            pulse.route = routes[Math.floor(rnd() * routes.length)];
+            pulse.s = -rnd() * 2.5;
+            pulse.out = rnd() < 0.6;
+          }
+        }
+        const d = pulse.s - k * 0.075;
+        const inside = fade > 0 && d >= 0 && d <= pulse.route.total;
+        const p = inside ? pointOn(pulse.route, d, pulse.out) : spot.set(0, -50, 0);
+        array[i * 3] = p.x;
+        array[i * 3 + 1] = p.y;
+        array[i * 3 + 2] = p.z;
       });
+      points.geometry.attributes.position.needsUpdate = true;
+      points.material.opacity = (1 - (k / TRAIL) * 0.85) * fade;
     });
-    cables.forEach((c) => {
-      c.lit += (c.targetLit - c.lit) * k;
-      c.fade += (c.targetFade - c.fade) * k;
-      c.wire.material.color.setHex(C.cable).lerp(new THREE.Color(C.blue), c.lit).lerp(FADE, c.fade * 0.7);
-      c.packet.visible = !reduceMotion && c.targetFade === 0;
-      c.at = (c.at + dt * c.speed * (1 + c.lit)) % 1;
-      c.curve.getPointAt(c.at, c.packet.position);
-      c.packet.position.y += 0.1;
-    });
-
-    renderer.render(scene, camera);
-    devices.forEach((d) => {
-      const raise = layout.raise?.[d.id] || 0;
-      anchor.copy(d.holder.position);
-      anchor.y += d.top + 0.1;
-      const low = raise ? screenY(anchor) : 0;
-      anchor.y += raise;
-      pin(d.label, anchor, -0.5, -1);
-      d.label.style.setProperty("--stem", `${raise ? Math.round(low - screenY(anchor)) : 0}px`);
-    });
-    zones.forEach((zone) => pin(zone.label, zone.anchor, zone.ax, zone.ay));
-    // จอแคบตอนหมุน ซ่อนชื่อโซนไว้ก่อน ป้ายอุปกรณ์จะได้อ่านง่าย
-    zoneLabels.classList.toggle("faded", layout.flow === "z" && spread > 0.4);
-    if (renderer.info.render.frame % 15 === 0) stage.dataset.frame = renderer.info.render.frame;
   }
 
+  // เงานุ่มๆ บนพื้น (อยู่กับที่ ตัวแผงลอยอยู่เหนือมัน)
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(BOARD * 1.45, BOARD * 1.45), new THREE.MeshBasicMaterial({
+    map: shadowTexture(), transparent: true, depthWrite: false, opacity: 0, toneMapped: false
+  }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = -0.95;
+  scene.add(shadow);
+
+  /* ---------- กล้อง ---------- */
+  let distance = 30;
   function resize() {
-    width = stage.clientWidth;
-    height = stage.clientHeight;
-    if (!width || !height) return;
-    const narrow = width < 620;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, narrow ? 1.5 : 2));
-    renderer.setSize(width, height, false);
-    camera.aspect = width / height;
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    const vertical = THREE.MathUtils.degToRad(camera.fov);
+    const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect);
+    // เผื่อที่ให้แผงที่เอียงไปมาและเงาบนพื้น ไม่ให้ชนขอบภาพ
+    distance = (5.3 / Math.sin(Math.min(vertical, horizontal) / 2)) * 0.97;
+    const elevation = THREE.MathUtils.degToRad(36);
+    const azimuth = THREE.MathUtils.degToRad(30);
+    camera.position.set(Math.sin(azimuth) * Math.cos(elevation) * distance, Math.sin(elevation) * distance, Math.cos(azimuth) * Math.cos(elevation) * distance);
+    camera.lookAt(0, -0.35, 0);
     camera.updateProjectionMatrix();
-    const next = narrow ? NARROW : WIDE;
-    if (layout !== next) applyLayout(next);
-    fit();
-    view.az = layout.az + drag;
-    view.el = layout.el;
-    draw(0);
+    requestRender();
   }
 
-  /* ----- ลาก หมุน และคลิก ----- */
-  const ray = new THREE.Raycaster();
-  function pick(event) {
-    const r = canvas.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1), camera);
-    const hit = ray.intersectObjects([...devices.values()].map((d) => d.holder), true)[0];
-    let o = hit?.object;
-    while (o && !o.userData.id) o = o.parent;
-    return o?.userData.id;
-  }
-  canvas.addEventListener("pointerdown", (e) => {
-    down = { x: e.clientX, y: e.clientY, drag, moved: false };
-    canvas.setPointerCapture(e.pointerId);
+  /* ---------- ประกอบชิ้นส่วน ---------- */
+  const wrap = stage.closest(".stage-wrap");
+  let assembleAt = null;
+  const assemble = () => { if (assembleAt === null) assembleAt = performance.now(); requestRender(); };
+  const waitingForAgents = () => wrap?.dataset.b === "0";
+  document.addEventListener("agents:placed", assemble);
+  document.addEventListener("agents:done", assemble);
+  document.addEventListener("agents:start", () => {
+    if (waitingForAgents()) assembleAt = null;
   });
-  canvas.addEventListener("pointermove", (e) => {
-    if (!down) {
-      if (finePointer) canvas.style.cursor = pick(e) ? "pointer" : "grab";
-      return;
-    }
-    const dx = e.clientX - down.x;
-    if (Math.hypot(dx, e.clientY - down.y) > 6) down.moved = true;
-    drag = clamp(down.drag - dx * 0.006, -layout.swing, layout.swing);
-    idle = 0;
-    if (reduceMotion) draw(0);
-  });
-  canvas.addEventListener("pointerup", (e) => {
-    if (down && !down.moved) {
-      const id = pick(e);
-      if (id) emit("net:select", { id });
-    }
-    down = null;
-  });
-  canvas.addEventListener("pointercancel", () => { down = null; });
-  if (finePointer) {
-    stage.addEventListener("pointermove", (e) => {
-      const r = stage.getBoundingClientRect();
-      pointer.x = (e.clientX - r.left) / r.width - 0.5;
-      pointer.y = (e.clientY - r.top) / r.height - 0.5;
+  // เผื่อเคอร์เซอร์ไม่มาวางสักที: ประกอบเองหลัง 9 วินาที
+  setTimeout(assemble, 9000);
+
+  function pose(seconds) {
+    const a = still ? 99 : seconds;
+    const base = easeOut(clamp(a / 0.6, 0, 1));
+    boardGroup.visible = a > 0;
+    boardGroup.position.y = -1.7 * (1 - base);
+    boardGroup.rotation.x = 0.5 * (1 - base);
+    boardGroup.rotation.y = -0.35 * (1 - base);
+    parts.forEach(({ object, delay }) => {
+      const p = easeOut(clamp((a - delay) / 0.4, 0, 1));
+      object.visible = p > 0;
+      object.position.y = 2.2 * (1 - p);
     });
-    stage.addEventListener("pointerleave", () => { pointer.x = pointer.y = 0; });
+    const c = clamp((a - 0.72) / 0.62, 0, 1);
+    chipGroup.visible = c > 0;
+    chipGroup.position.y = 3.4 * (1 - easeOut(c));
+    chipGroup.rotation.y = (1 - easeOut(c)) * Math.PI * 0.55;
+    shadow.material.opacity = 0.75 * base;
+    return clamp((a - 1.3) / 0.5, 0, 1); // ข้อมูลเริ่มวิ่งหลังชิปลงที่
   }
 
-  document.addEventListener("net:state", (e) => {
-    state = e.detail;
-    applyState();
-    draw(reduceMotion ? 1 : 0);
+  /* ---------- เมาส์และการเลื่อน ---------- */
+  const look = { x: 0, y: 0, tx: 0, ty: 0 };
+  let lift = 0;
+  if (!still) {
+    addEventListener("pointermove", (event) => {
+      if (event.pointerType !== "mouse") return;
+      look.tx = (event.clientX / innerWidth) * 2 - 1;
+      look.ty = (event.clientY / innerHeight) * 2 - 1;
+    }, { passive: true });
+    document.addEventListener("pointerleave", () => { look.tx = look.ty = 0; });
+  }
+  /* ---------- ลากหมุน / กดแยกชิ้นส่วน ---------- */
+  const TURN = Math.PI * 2;
+  const hand = { down: false, moved: 0, x: 0, y: 0, spin: 0, v: 0, tilt: 0, at: -1e9 };
+  let apart = 0;
+  let apartGoal = 0;
+  const button = document.getElementById("chip-btn");
+  function toggle() {
+    apartGoal = apartGoal ? 0 : 1;
+    if (still) apart = apartGoal;
+    button?.setAttribute("aria-pressed", String(apartGoal === 1));
+    if (button) button.textContent = apartGoal ? "กดประกอบกลับ · ลากเพื่อหมุน" : "กดแยกชิ้นส่วน · ลากเพื่อหมุน";
+    requestRender();
+  }
+  button?.addEventListener("click", toggle);
+  stage.addEventListener("pointerdown", (event) => {
+    if (event.button) return;
+    Object.assign(hand, { down: true, moved: 0, x: event.clientX, y: event.clientY, v: 0 });
+    stage.setPointerCapture(event.pointerId);
+    stage.classList.add("dragging");
   });
+  stage.addEventListener("pointermove", (event) => {
+    if (!hand.down) return;
+    const dx = event.clientX - hand.x;
+    const dy = event.clientY - hand.y;
+    hand.x = event.clientX;
+    hand.y = event.clientY;
+    hand.moved += Math.abs(dx) + Math.abs(dy);
+    if (hand.moved < 6) return; // มือสั่นนิดเดียวยังนับเป็นกด
+    hand.spin += dx * 0.011;
+    hand.v = dx * 0.011 * 60;
+    hand.tilt = clamp(hand.tilt + dy * 0.006, -0.45, 0.5);
+    hand.at = performance.now();
+    requestRender();
+  });
+  const drop = (event) => {
+    if (!hand.down) return;
+    hand.down = false;
+    hand.v = clamp(performance.now() - hand.at > 80 ? 0 : hand.v, -9, 9);
+    stage.classList.remove("dragging");
+    if (event.type === "pointerup" && hand.moved < 6) toggle();
+  };
+  stage.addEventListener("pointerup", drop);
+  stage.addEventListener("pointercancel", drop);
+  // ปล่อยแล้วหมุนต่อด้วยแรงเหวี่ยง สักพักค่อยหันกลับด้านหน้า
+  function swing(dt, now) {
+    if (hand.down) return;
+    hand.spin += hand.v * dt;
+    hand.v *= Math.exp(-dt * 2.2);
+    if (now - hand.at < 2200) return;
+    const k = 1 - Math.exp(-dt * 2.4);
+    hand.spin += (Math.round(hand.spin / TURN) * TURN - hand.spin) * k;
+    hand.tilt -= hand.tilt * k;
+  }
+  function scrollLift() {
+    const box = stage.getBoundingClientRect();
+    return clamp(-box.top / Math.max(1, box.height * 0.85), 0, 1);
+  }
+
+  /* ---------- วาด ---------- */
+  let ready = false; // ยังไม่วาดจนกว่าเชดเดอร์ทุกตัวจะพร้อม (ไม่ให้หน้าเว็บค้างกลางแอนิเมชัน)
+  let visible = false;
+  let raf = 0;
+  let last = 0;
+  let clock = 0;
+  function draw(now) {
+    raf = 0;
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+    last = now;
+    clock += dt;
+    const seconds = assembleAt === null ? 0 : (now - assembleAt) / 1000;
+    const fade = pose(seconds);
+    if (!still) {
+      swing(dt, now);
+      apart += (apartGoal - apart) * (1 - Math.exp(-dt * 5.5));
+      look.x += (look.tx - look.x) * 0.05;
+      look.y += (look.ty - look.y) * 0.05;
+      lift += (scrollLift() - lift) * 0.12;
+      rig.rotation.y = Math.sin(clock * 0.21) * 0.13 + look.x * 0.2 + hand.spin;
+      rig.rotation.x = look.y * 0.08 + lift * 0.35 + hand.tilt;
+      rig.position.y = Math.sin(clock * 0.75) * 0.07;
+      chipGroup.position.y += lift * 1.25;
+      sweep.position.set(Math.cos(clock * 0.45) * 2.4, 1.9, Math.sin(clock * 0.45) * 2.4);
+      sweep.intensity = 9 * fade;
+      halo.material.opacity = fade * (0.55 + 0.45 * Math.max(0, Math.sin(clock * 2.6)));
+      movePulses(dt * (1 + apart * 1.4), fade);
+      shadow.scale.setScalar(1 - rig.position.y * 0.15);
+    } else {
+      rig.rotation.set(hand.tilt, hand.spin, 0);
+      halo.material.opacity = 0.9;
+      movePulses(0.6, 1);
+    }
+    // แยกชิ้นส่วน: ชิปลอยสูงสุด ชิ้นเล็กลอยลดหลั่นกัน แผงจมลงเล็กน้อยให้อยู่กลางภาพ
+    if (apart > 0.001) {
+      chipGroup.position.y += apart * (2.15 + Math.sin(clock * 1.3) * 0.06);
+      chipGroup.rotation.y += apart * 0.35;
+      parts.forEach(({ object }, i) => { object.position.y += apart * (0.55 + (i % 3) * 0.3 + Math.sin(clock * 1.5 + i) * 0.05); });
+      boardGroup.position.y -= apart * 0.9;
+    }
+    core.material.opacity = apart * 0.8;
+    lens.material.emissiveIntensity = 0.6 + 1.6 * fade;
+    renderer.render(scene, camera);
+    if (!still && visible && !document.hidden) raf = requestAnimationFrame(draw);
+  }
+  function requestRender() {
+    if (ready && !raf) raf = requestAnimationFrame(draw);
+  }
 
   new ResizeObserver(resize).observe(stage);
   resize();
-  emit("net:ready"); // ขอสถานะปัจจุบันจากแผนผัง
-
-  const clock = new THREE.Clock();
-  let onScreen = true;
-  function sync() {
-    clock.getDelta();
-    const run = onScreen && !document.hidden && !reduceMotion;
-    renderer.setAnimationLoop(run ? () => draw(Math.min(clock.getDelta(), 0.05)) : null);
-  }
-  // หักความสูงแถบเมนูออก ฉากที่ซ่อนอยู่หลังแถบจะได้หยุดวาด
-  new IntersectionObserver((entries) => { onScreen = entries[entries.length - 1].isIntersecting; sync(); }, { rootMargin: "-60px 0px 0px 0px" }).observe(stage);
-  document.addEventListener("visibilitychange", sync);
-  document.fonts?.ready.then(() => draw(0));
-  sync();
-}
-
-/* ---------- โมเดลบนการ์ดโปรเจกต์ ---------- */
-function classroomModel() {
-  const cam = ipCamera();
-  cam.scale.setScalar(0.85);
-  cam.position.x = -1.45;
-  cam.rotation.y = 1.15;
-  const hair = mesh(new THREE.SphereGeometry(0.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.2), std(C.hair), 0, 1.2, -0.03);
-  const person = group(ball(0.46, C.skin, 0, 1.14, 0), hair, cyl(0.34, 0.74, 0.56, C.blue, 0, 0.34, 0));
-  person.position.x = 1.05;
-  [-1, 1].forEach((i) => [-1, 1].forEach((j) => person.add(box(0.3, 0.06, 0.06, C.teal, i * 0.58, 1.18 + j * 0.66, 0.4, 0.02), box(0.06, 0.3, 0.06, C.teal, i * 0.7, 1.18 + j * 0.54, 0.4, 0.02))));
-  const scan = mesh(rounded(1.35, 0.045, 0.045, 0.02), glow(C.lime), 0, 1.18, 0.52);
-  person.add(scan);
-  const g = group(cam, person);
-  g.userData.tick = (t) => { cam.userData.tick(t); scan.position.y = 1.18 + Math.sin(t * 1.8) * 0.56; };
-  return g;
-}
-
-function smartRoomModel() {
-  const shade = mesh(new THREE.ConeGeometry(0.34, 0.34, 24), glow(C.orange, 0.8), 1.05, 1.35, -0.45);
-  const signal = waves(C.blue, -0.55, 1.45, 0.1);
-  const g = group(
-    box(3, 0.14, 2.2, 0xd6e3ff, 0, 0.07, 0), box(3, 1.55, 0.12, C.white, 0, 0.9, -1.06), box(0.12, 1.55, 2.2, 0xeef1ff, -1.45, 0.9, 0),
-    box(1.15, 0.32, 0.6, C.violet, 0.1, 0.36, -0.55, 0.12), box(1.15, 0.46, 0.18, C.violet, 0.1, 0.66, -0.84, 0.08),
-    cyl(0.045, 0.045, 1.15, C.slate, 1.05, 0.7, -0.45, 12), shade, ball(0.17, C.orange, -0.55, 1.2, 0.1), signal
-  );
-  g.userData.tick = (t) => { pulse(signal, t); shade.material.emissiveIntensity = Math.sin(t * 1.1) > -0.2 ? 0.95 : 0.05; };
-  g.userData.view = { base: -0.55, sway: 0.18, hover: -0.22 }; // หมุนแค่ฝั่งที่มองเห็นในห้อง ผนังไม่บัง
-  return g;
-}
-
-function safetyModel() {
-  const face = mesh(new THREE.PlaneGeometry(0.9, 1.78), picture(180, 356, (g) => {
-    g.fillStyle = "#f6f8ff";
-    g.fillRect(0, 0, 180, 356);
-    g.fillStyle = "#2f6bf0";
-    g.fillRect(0, 0, 180, 54);
-    g.fillStyle = "#e5484d";
-    g.beginPath();
-    g.arc(90, 170, 62, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "#fff";
-    g.font = "bold 44px system-ui, sans-serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("SOS", 90, 173);
-    g.fillStyle = "#12a594";
-    g.fillRect(26, 276, 128, 42);
-    g.fillStyle = "#fff";
-    g.font = "bold 22px system-ui, sans-serif";
-    g.fillText("Check-in", 90, 298);
-  }), 0, 0, 0.083);
-  const phone = group(box(1.02, 1.94, 0.15, C.ink, 0, 0, 0, 0.1), face);
-  phone.position.y = 1.08;
-  phone.rotation.x = -0.1;
-  const rings = [0, 1, 2].map(() => mesh(new THREE.TorusGeometry(0.62, 0.028, 8, 64), new THREE.MeshBasicMaterial({ color: C.red, transparent: true }), 0, 1.1, -0.3));
-  const g = group(phone, ...rings);
-  g.userData.tick = (t) => rings.forEach((ring, i) => {
-    const k = (t * 0.55 + i / 3) % 1;
-    ring.scale.setScalar(0.9 + k * 1.35);
-    ring.material.opacity = (1 - k) * 0.75;
-  });
-  return g;
-}
-
-function inventoryModel() {
-  const colors = [C.blue, C.teal, C.orange];
-  const crates = [];
-  [-1.15, 0, 1.15].forEach((x, i) => {
-    crates.push(box(0.8, 0.62, 0.8, colors[i], x, 0.31, 0.25, 0.1), box(0.8, 0.62, 0.8, colors[i], x, 0.31, -0.7, 0.1));
-    if (i < 2) crates.push(box(0.66, 0.54, 0.66, colors[i], x + 0.1, 0.92, -0.45, 0.1));
-  });
-  const g = group(...crates);
-  const homes = crates.map((c) => c.position.y);
-  g.userData.tick = (t) => crates.forEach((crate, i) => { crate.position.y = homes[i] + Math.pow(Math.max(0, Math.sin(t * 1.3 + i * 0.9)), 6) * 0.34; });
-  return g;
-}
-
-function webServiceModel() {
-  const pi = piBoard();
-  pi.position.set(-0.8, 0, 0.1);
-  const hub = broker();
-  hub.scale.setScalar(0.8);
-  hub.position.set(1.3, 0, -0.2);
-  const g = group(pi, hub);
-  g.userData.tick = (t) => { pi.userData.tick(t); hub.userData.tick(t); };
-  return g;
-}
-
-function farmModel() {
-  const g = group(box(2.1, 0.46, 1.25, C.coral, -0.45, 0.23, 0, 0.14), box(1.92, 0.12, 1.08, C.soil, -0.45, 0.48, 0, 0.04));
-  const sprouts = [[-1.1, -0.25], [-0.55, 0.22], [0, -0.2], [-1.05, 0.3], [0.2, 0.28]].map(([x, z]) => {
-    const left = ball(0.17, C.lime, -0.15, 0.5, 0);
-    const right = ball(0.17, C.green, 0.15, 0.52, 0);
-    left.scale.set(1.25, 0.45, 0.75);
-    right.scale.set(1.25, 0.45, 0.75);
-    left.rotation.z = -0.45;
-    right.rotation.z = 0.45;
-    const sprout = group(cyl(0.04, 0.045, 0.5, C.green, 0, 0.25, 0, 8), left, right);
-    sprout.position.set(x, 0.52, z);
-    g.add(sprout);
-    return sprout;
-  });
-  const esp = espBoard();
-  esp.scale.setScalar(0.62);
-  esp.position.set(1.45, 0, 0.25);
-  const drops = [0, 1, 2].map((i) => ball(0.075, C.sky, -0.9 + i * 0.45, 1.8, 0));
-  g.add(box(0.11, 0.72, 0.11, C.steel, 0.42, 0.86, 0.1, 0.03), box(0.32, 0.24, 0.22, C.blue, 0.42, 1.32, 0.1), esp, ...drops);
-  g.userData.tick = (t) => {
-    esp.userData.tick(t);
-    sprouts.forEach((s, i) => { s.rotation.z = Math.sin(t * 1.4 + i) * 0.09; });
-    drops.forEach((drop, i) => { drop.position.y = 2.05 - ((t * 0.85 + i * 0.33) % 1) * 1.3; });
-  };
-  return g;
-}
-
-function documentsModel() {
-  const sheets = [0, 1, 2, 3, 4].map((i) => {
-    const sheet = group(box(1.45, 0.06, 1.85, i === 4 ? C.white : 0xe9eeff, 0, 0, 0, 0.03));
-    sheet.rotation.y = (i - 2) * 0.13;
-    return sheet;
-  });
-  [-0.55, -0.27, 0.01, 0.29].forEach((z, i) => sheets[4].add(box(i === 3 ? 0.5 : 0.95, 0.03, 0.1, C.blue, i === 3 ? -0.22 : 0, 0.045, z, 0.01)));
-  const tickShort = box(0.12, 0.04, 0.3, C.teal, 0.2, 0.05, 0.62, 0.02);
-  const tickLong = box(0.12, 0.04, 0.55, C.teal, 0.42, 0.05, 0.55, 0.02);
-  tickShort.rotation.y = 0.75;
-  tickLong.rotation.y = -0.75;
-  sheets[4].add(tickShort, tickLong);
-  const g = group(...sheets);
-  g.userData.tick = (t) => sheets.forEach((sheet, i) => { sheet.position.y = 0.2 + i * 0.22 + Math.sin(t * 1.3 + i * 0.7) * 0.045; });
-  g.userData.view = { scale: 1.3 };
-  g.userData.tick(0);
-  return g;
-}
-
-function careModel() {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, -0.7);
-  shape.bezierCurveTo(-0.15, -0.55, -0.9, -0.1, -0.9, 0.3);
-  shape.bezierCurveTo(-0.9, 0.8, -0.25, 0.85, 0, 0.45);
-  shape.bezierCurveTo(0.25, 0.85, 0.9, 0.8, 0.9, 0.3);
-  shape.bezierCurveTo(0.9, -0.1, 0.15, -0.55, 0, -0.7);
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.26, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.12, bevelSegments: 5, curveSegments: 24 });
-  geometry.center();
-  const heart = mesh(geometry, std(C.red), 0, 1.28, -0.15);
-  const trace = [[-2, 0], [-0.9, 0], [-0.65, 0.2], [-0.45, 0], [-0.2, 0], [-0.05, 0.62], [0.15, -0.34], [0.32, 0], [0.75, 0], [0.95, 0.26], [1.2, 0], [2, 0]];
-  const line = new THREE.CurvePath();
-  trace.slice(1).forEach(([x, y], i) => line.add(new THREE.LineCurve3(new THREE.Vector3(trace[i][0], trace[i][1] + 0.44, 0.62), new THREE.Vector3(x, y + 0.44, 0.62))));
-  const dot = mesh(new THREE.SphereGeometry(0.11, 14, 10), glow(C.sky));
-  const g = group(heart, mesh(new THREE.TubeGeometry(line, 220, 0.045, 8, false), std(C.blue)), dot);
-  g.userData.tick = (t) => {
-    heart.scale.setScalar(1 + Math.pow(Math.max(0, Math.sin(t * 4.2)), 8) * 0.15);
-    line.getPointAt((t * 0.34) % 1, dot.position);
-  };
-  g.userData.tick(0);
-  return g;
-}
-
-function robotModel() {
-  const track = torus(1.35, 0.075, C.ink, 0, 0.07, 0);
-  track.rotation.x = Math.PI / 2;
-  const car = group(box(1.0, 0.32, 0.72, C.blue, 0, 0.4, 0, 0.12), box(0.52, 0.2, 0.46, C.white, -0.12, 0.66, 0, 0.08), box(0.13, 0.11, 0.68, C.slate, 0.55, 0.25, 0, 0.03));
-  [-0.28, 0.28].forEach((x) => [-0.43, 0.43].forEach((z) => {
-    const wheel = cyl(0.22, 0.22, 0.15, C.ink, x, 0.28, z, 20);
-    wheel.rotation.x = Math.PI / 2;
-    car.add(wheel);
-  }));
-  car.add(led(C.red, 0.62, 0.25, 0.2, 0.065), led(C.red, 0.62, 0.25, -0.2, 0.065), led(C.lime, 0.05, 0.8, 0, 0.08));
-  const g = group(track, car);
-  g.userData.tick = (t) => {
-    const a = t * 0.95 + 1.2;
-    car.position.set(Math.cos(a) * 1.35, 0, Math.sin(a) * 1.35);
-    car.rotation.y = -a - Math.PI / 2;
-  };
-  g.userData.view = { scale: 1.18 };
-  g.userData.tick(0);
-  return g;
-}
-
-const MODELS = {
-  classroom: classroomModel, room: smartRoomModel, safety: safetyModel, inventory: inventoryModel, webservice: webServiceModel,
-  farm: farmModel, documents: documentsModel, care: careModel, robot: robotModel
-};
-
-function startModels() {
-  const slots = [...document.querySelectorAll(".model[data-model]")];
-  // เรนเดอร์เดียวใช้ร่วมกันทุกการ์ด แล้วคัดลอกภาพลง canvas 2D ของแต่ละใบ
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  let current = "";
-  const items = slots.map((slot, index) => {
-    const canvas = document.createElement("canvas");
-    slot.appendChild(canvas);
-    const scene = new THREE.Scene();
-    addLights(scene);
-    const model = MODELS[slot.dataset.model]();
-    const view = { base: -0.22, sway: 0.38, hover: 0.7, scale: 1, ...model.userData.view };
-    const spin = group(model);
-    spin.scale.setScalar(view.scale);
-    scene.add(spin, shadow(4.8, 3.2));
-    const camera = new THREE.PerspectiveCamera(24, 2, 0.1, 60);
-    camera.position.set(0, 3.5, 7.6);
-    camera.lookAt(0, 0.8, 0);
-    const item = { slot, canvas, context: canvas.getContext("2d"), scene, spin, model, view, camera, index, visible: false, hover: false, turn: 0 };
-    const card = slot.closest(".card");
-    card.addEventListener("pointerenter", () => { item.hover = true; });
-    card.addEventListener("pointerleave", () => { item.hover = false; });
-    return item;
-  });
-
-  function paint(item, t) {
-    const ratio = Math.min(window.devicePixelRatio, 1.5);
-    const width = Math.round(item.slot.clientWidth * ratio);
-    const height = Math.round(item.slot.clientHeight * ratio);
-    if (!width || !height) return;
-    if (current !== `${width}x${height}`) {
-      renderer.setSize(width, height, false);
-      current = `${width}x${height}`;
+  new IntersectionObserver((entries) => {
+    visible = entries[entries.length - 1].isIntersecting;
+    // ไม่มีเคอร์เซอร์มาวาง: ประกอบตอนเห็นฉากครั้งแรก
+    if (visible && !waitingForAgents()) assemble();
+    if (visible) {
+      last = 0;
+      requestRender();
     }
-    if (item.canvas.width !== width || item.canvas.height !== height) {
-      item.canvas.width = width;
-      item.canvas.height = height;
+  }, { rootMargin: "-60px 0px 0px 0px" }).observe(stage);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && visible) {
+      last = 0;
+      requestRender();
     }
-    item.camera.aspect = width / height;
-    item.camera.updateProjectionMatrix();
-    if (!reduceMotion) item.model.userData.tick?.(t + item.index * 0.8);
-    item.spin.rotation.y = (reduceMotion ? 0 : Math.sin(t * 0.5 + item.index) * item.view.sway) + item.view.base + item.turn;
-    item.spin.position.y = item.hover ? 0.14 : 0;
-    renderer.render(item.scene, item.camera);
-    item.context.clearRect(0, 0, width, height);
-    item.context.drawImage(renderer.domElement, 0, 0);
-  }
+  });
+  if (still) addEventListener("scroll", requestRender, { passive: true });
 
-  const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
-    const item = items.find((i) => i.slot === entry.target);
-    item.visible = entry.isIntersecting;
-    if (item.visible) paint(item, performance.now() / 1000);
-  }), { rootMargin: "120px" });
-  items.forEach((item) => observer.observe(item.slot));
-
-  if (reduceMotion) {
-    window.addEventListener("resize", () => items.filter((i) => i.visible).forEach((i) => paint(i, 0)));
-    return;
-  }
-  let last = 0;
-  const loop = (now) => {
-    requestAnimationFrame(loop);
-    if (now - last < 32 || document.hidden) return;
-    last = now;
-    items.forEach((item) => {
-      if (!item.visible) return;
-      item.turn += ((item.hover ? item.view.hover : 0) - item.turn) * 0.12;
-      paint(item, now / 1000);
-    });
+  /* ---------- เตรียมตัวก่อนเริ่มเล่น (ระหว่างที่เคอร์เซอร์สแกนหน้า) ----------
+     1) การ์ดจอคอมไพล์เชดเดอร์ไปเงียบๆ ไม่บล็อกหน้าเว็บ  2) รอฟอนต์ไม่เกิน 1.2 วิ แล้ววาดลายแผงครั้งเดียว
+     3) วาดครบทุกชิ้นหนึ่งรอบ ให้ส่งเท็กซ์เจอร์และเตรียมเชดเดอร์ไว้ก่อน ไม่ไปสะดุดตอนชิปประกอบ */
+  const fontReady = document.fonts ? document.fonts.load(`700 40px ${FONT}`).catch(() => {}) : Promise.resolve();
+  const warm = () => {
+    try {
+      const fontOk = !document.fonts || document.fonts.check(`700 40px ${FONT}`);
+      paint();
+      if (!fontOk) fontReady.then(() => { paint(); requestRender(); }); // ฟอนต์มาช้า: วาดตัวอักษรใหม่ทีหลัง
+      pose(99);
+      renderer.render(scene, camera);
+      ready = true;
+      if (assembleAt !== null) assembleAt = performance.now(); // ยังไม่เคยวาด: เริ่มนับการประกอบใหม่
+      draw(performance.now()); // วาดท่าจริงทับในงานเดียวกัน ภาพตอนอุ่นเครื่องจึงไม่โผล่ให้เห็น
+    } catch (error) {
+      fail(error);
+    } finally {
+      // บอก agents.js ว่าเริ่มสร้างหน้าได้แล้ว
+      root.classList.add("ready-3d");
+      document.dispatchEvent(new CustomEvent("net3d:ready"));
+    }
   };
-  requestAnimationFrame(loop);
+  Promise.all([
+    renderer.compileAsync(scene, camera).catch(() => {}),
+    Promise.race([screenReady(), new Promise((resolve) => setTimeout(resolve, 1500))]),
+    Promise.race([fontReady, new Promise((resolve) => setTimeout(resolve, 1200))])
+  ]).then(warm);
 }
+
+/* ---------- จอคอม 3D ในส่วน Projects (screen3d.js) ---------- */
+let screenJob = null;
+// พังแค่จอนี้: ส่วน Projects กลับไปใช้รูปใหญ่ ชิปส่วนหัวยังอยู่
+function screenReady() {
+  const place = document.getElementById("screen");
+  const features = [...document.querySelectorAll(".feature")];
+  if (screenJob || !place || !features.length || !root.classList.contains("want-screen")) return screenJob || Promise.resolve();
+  try {
+    screenJob = startScreen(place, features, still);
+  } catch (error) {
+    screenJob = Promise.reject(error);
+  }
+  screenJob = screenJob.catch((error) => {
+    root.classList.remove("want-screen");
+    console.warn("จอ 3D ใช้งานไม่ได้", error);
+  });
+  return screenJob;
+}
+// เปิดมาตอนหน้าต่างแคบแล้วค่อยขยาย
+matchMedia("(min-width: 961px)").addEventListener("change", (event) => {
+  if (!event.matches || screenJob || !root.classList.contains("ready-3d") || !root.classList.contains("want-3d")) return;
+  root.classList.add("want-screen");
+  screenReady();
+});
 
 /* ---------- เริ่ม ---------- */
-if (root.classList.contains("want-3d")) {
-  try {
-    startDiorama();
-    // ฉาก 3D ขึ้นแล้ว: ผัง 2D ซ่อนอยู่ เมนู Map จึงชี้มาที่ฉากแทน
-    root.classList.add("has-3d");
-    document.querySelector('nav a[href="#map"]')?.setAttribute("href", "#stage");
-  } catch (error) {
-    // ไม่มี WebGL: กลับไปใช้หน้าแบบเรียบพร้อมรูปโปรไฟล์
-    root.classList.remove("want-3d");
-    console.warn("3D ใช้งานไม่ได้", error);
-  }
+const stage = document.getElementById("stage");
+// ไม่มี WebGL หรือพังกลางทาง: กลับไปใช้หน้าแบบมีรูปโปรไฟล์ใหญ่
+function fail(error) {
+  root.classList.remove("want-3d", "has-3d");
+  stage.replaceChildren();
+  console.warn("3D ใช้งานไม่ได้", error);
 }
-if (root.classList.contains("want-3d")) {
-  try {
-    startModels();
-  } catch (error) {
-    // การ์ดยังอ่านได้ครบ แค่ไม่มีโมเดล
-    document.querySelectorAll(".model").forEach((slot) => slot.remove());
-    console.warn("โมเดลบนการ์ดใช้งานไม่ได้", error);
-  }
+if (stage && root.classList.contains("want-3d")) {
+  root.classList.add("has-3d"); // บอกสคริปต์ส่วนหัวว่าฉาก 3D กำลังมา
+  // ให้หน้าเว็บ (และเคอร์เซอร์ช่วงสแกน) ขึ้นจอก่อน แล้วค่อยทำงานหนัก
+  requestAnimationFrame(() => setTimeout(() => {
+    try {
+      startChip(stage);
+    } catch (error) {
+      fail(error);
+    }
+  }, 0));
 }
